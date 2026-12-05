@@ -1,8 +1,18 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {workShareCard,galleryShareCard,wallShareScenes,showModalImage,worksListHTML,shortRange,artworkCaption} from '../js/virtual-gallery-view.js';
+import {workShareCard,galleryShareCard,wallShareScenes,showModalImage,worksListHTML,shortRange,artworkCaption,loadArtworkImage} from '../js/virtual-gallery-view.js';
 const english=fn=>{const saved=globalThis.location;globalThis.location={pathname:'/en/virtual-gallery/g',href:'https://u.kr/en/virtual-gallery/g',origin:'https://u.kr'};try{return fn();}finally{if(saved===undefined)delete globalThis.location;else globalThis.location=saved;}};
 const art={id:'a1',title:'빛',titleEn:'Light',artist:'김작가',year:'2026',medium:'유채',mediumEn:'Oil',widthCm:40,heightCm:60,image:{url:'/a.webp',alt:''}};
 const show={title:'공명',startDate:'2026-10-23',endDate:'2026-11-01'};
+test('work metadata can render before pictures, and a failed decode can be retried',async()=>{
+ const source={url:'/a.webp'};
+ const list=worksListHTML([{...art,image:{}}]);
+ assert.match(list,/<strong>빛<\/strong>/);
+ assert.doesNotMatch(list,/<img[^>]*\ssrc=/);
+ const resolve=async value=>value;
+ await assert.rejects(loadArtworkImage(source,resolve,async()=>{throw new Error('decode failed');}),/decode failed/);
+ const element={width:100,height:100};
+ assert.deepEqual(await loadArtworkImage(source,resolve,async()=>element),{url:source.url,element});
+});
 test('English share cards and the works list use English titles',()=>{
  english(()=>{
   const card=workShareCard(art,{...show,title:'Resonance'},'g');

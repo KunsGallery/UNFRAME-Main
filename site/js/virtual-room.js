@@ -1,6 +1,6 @@
 import {environmentOptions,lightingPreset,surfaceTexture,materialTexture,buildOutdoor,canvasSideMaterials} from './virtual-environment.js';
 import {layoutArtworks,artworkMount,roomOf,saleBadge} from './virtual-model.js';
-import {createTour} from './virtual-tour.js';
+import {artworkFraming,createTour} from './virtual-tour.js';
 import {t,lang} from './i18n.js';
 import {mountHud} from './virtual-hud.js';
 import {wallViewpoint,entryView,playerBounds} from './virtual-links.js';
@@ -8,11 +8,12 @@ import {bindTouchLook} from './virtual-input.js';
 import {QUALITY,deviceQuality,downgrade} from './virtual-quality.js';
 import {placeObjects,objectObstacles,resolveCollision} from './object-placement.js';
 import {buildObjectGroup,objectViewpoint} from './virtual-objects.js';
-import {showModalImage} from './virtual-gallery-view.js';
+import {openArtworkDetails,closeArtworkDetails,viewingDimensions} from './virtual-gallery-view.js';
 import {bakedRequest,buildBakedRoom,lightPool as wallLightPool} from './virtual-baked.js';
 const THREE=window.THREE,TWEEN=window.TWEEN;
 let artworksData=[],sourceWorks=[],obstacles=[],gallerySettings,quality='medium';
-let reelAssets=new Map(),baked=null;
+let reelAssets=new Map(),artworkTextures=new Map(),baked=null;
+let emptyArtwork;
     const TextureGenerator = {
       createSeamlessHerringbone: function(isWood = false) {
         const S = 512;
@@ -423,9 +424,17 @@ let reelAssets=new Map(),baked=null;
       },
 
       createArtworkTexture: function(art) {
-        const texture=new THREE.TextureLoader().load(art.dataUrl,loaded=>{for(const edge of loaded.userData?.edgeMaps||[]){edge.image=loaded.image;edge.needsUpdate=true;}loaded.userData?.onReady?.(loaded);if(art.kind!=='object')reelAssets.set(art.id,'ready');},undefined,()=>{reelAssets.set(art.id,'error');GalleryApp.showToast(t('room3d.imagesFailed'));});
+        if(!emptyArtwork){
+          emptyArtwork=document.createElement('canvas');
+          emptyArtwork.width=emptyArtwork.height=1;
+          const context=emptyArtwork.getContext('2d');
+          context.fillStyle='#e7e9e3';
+          context.fillRect(0,0,1,1);
+        }
+        const texture=new THREE.CanvasTexture(art.image.element||emptyArtwork);
         texture.encoding=THREE.sRGBEncoding;
-        return {texture,dataUrl:art.dataUrl};
+        artworkTextures.set(art.id,texture);
+        return texture;
       }
     };
 
@@ -897,8 +906,7 @@ let reelAssets=new Map(),baked=null;
 
         artworksData.forEach((art, index) => {
           if (art.kind === 'object') return;
-          const { texture, dataUrl } = TextureGenerator.createArtworkTexture(art);
-          art.dataUrl = dataUrl;
+          const texture = TextureGenerator.createArtworkTexture(art);
 
           const group = new THREE.Group();
           group.position.set(...art.position);
@@ -935,7 +943,8 @@ let reelAssets=new Map(),baked=null;
           const frameHeightExtra = mount.border;
 
           const shape = art.shape || 'rect';
-          if (shape !== 'rect') { this.buildShapedArtwork(group, art, index, texture, w, h, frameDepth, frameMaterial); }
+          if (shape !== 'rect') { this.buildShapedArtwork(group, art, index, texture, w, h, frameDepth, frameMaterial);
+            if(art.image.element)texture.userData.onReady?.(texture); }
           else {
           const frameGeo = new THREE.BoxGeometry(w + frameWidthExtra, h + frameHeightExtra, frameDepth);
           const frameMesh = new THREE.Mesh(frameGeo,art.frameStyle==='canvas'?canvasSideMaterials(THREE,texture,art.canvasEdge||'natural'):frameMaterial);
@@ -1060,15 +1069,7 @@ let reelAssets=new Map(),baked=null;
           self.camera.aspect = window.innerWidth / window.innerHeight;
           self.camera.updateProjectionMatrix();
           self.renderer.setSize(window.innerWidth, window.innerHeight);
-        });
-
-        document.getElementById('enter-gallery-btn').addEventListener('click', () => {
-          document.getElementById('start-overlay').classList.add('hidden');
-
-        });
-
-        document.getElementById('btn-help').addEventListener('click', () => {
-          document.getElementById('start-overlay').classList.remove('hidden');
+          if(self.framedArtwork&&!self.artworkTween)applyArtworkView(self,artworkView(self,self.framedArtwork));
         });
 
         document.querySelectorAll('.theme-option').forEach(btn => {
@@ -1096,6 +1097,7 @@ let reelAssets=new Map(),baked=null;
             return;
           }
 
+          if(e.target.closest?.('dialog, #start-overlay'))return;
           const k = e.key.toLowerCase();
           const code = e.code;
 
@@ -1273,68 +1275,6 @@ let reelAssets=new Map(),baked=null;
         }
       },
 
-      /* -----------------------------------------------------------------------
-         KUNSTMATRIX ARTWORK INSPECTION (Camera Glides into Artwork)
-         ----------------------------------------------------------------------- */
-      inspectArtwork: function(art) {
-        this.isInspectMode = true;
-        if (document.exitPointerLock) document.exitPointerLock();
-
-        const targetPos = new THREE.Vector3(...art.position);
-        const viewDistance = Math.max(2.0, art.size[0] * 1.15);
-        let camTargetPos = targetPos.clone();
-
-        if (art.wall === 'front') {
-          camTargetPos.x += viewDistance;
-          this.player.yaw = Math.PI / 2;
-        } else if (art.wall === 'right') {
-          camTargetPos.z += viewDistance;
-          this.player.yaw = 0;
-        } else if (art.wall === 'left') {
-          camTargetPos.z -= viewDistance;
-          this.player.yaw = Math.PI;
-        }
-        camTargetPos.y = art.position[1];
-        this.player.pitch = 0;
-
-        new TWEEN.Tween(this.camera.position)
-          .to(camTargetPos, window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:1200)
-          .easing(TWEEN.Easing.Cubic.Out)
-          .onUpdate(() => {
-            this.camera.lookAt(targetPos);
-          })
-          .onComplete(() => {
-            this.camera.position.copy(camTargetPos);
-            this.player.position.copy(camTargetPos);
-            this.openModal(art);
-          })
-          .start();
-      },
-
-      openModal: function(art) {
-        showModalImage(document.getElementById('modal-img'), art.dataUrl);
-
-        document.getElementById('modal-title-en').innerText = art.titleEn || art.title;
-        document.getElementById('modal-title-ko').innerText = art.titleKo || '';
-        document.getElementById('modal-artist').innerText = `${art.artist}, ${art.year}`;
-
-        const fullTitle = art.titleKo ? `${art.titleEn || art.title} (${art.titleKo})` : (art.titleEn || art.title);
-        document.getElementById('modal-spec-title').innerText = fullTitle;
-        document.getElementById('modal-spec-year').innerText = art.year;
-        document.getElementById('modal-spec-medium').innerText = art.medium;
-        document.getElementById('modal-spec-dimensions').innerText = art.dimensions;
-        document.getElementById('modal-spec-dimensions').previousElementSibling.textContent = art.kind==='object' ? t('art.size') : t('art.sizeFlat');
-        document.getElementById('modal-spec-price').innerText = art.price || t('caption.priceOnRequest');
-
-        document.getElementById('modal-desc').innerText = art.description;
-        document.getElementById('art-modal').classList.add('active');
-      },
-
-      closeModal: function() {
-        document.getElementById('art-modal').classList.remove('active');
-        this.isInspectMode = false;
-      },
-
       resetCamera: function() {
         this.closeModal();
         const entry = entryView(roomOf(gallerySettings));
@@ -1436,7 +1376,7 @@ GalleryApp.rebalanceArtworksOnWalls=function(){
 GalleryApp.buildObjects=function(){
  const loader=THREE.GLTFLoader?new THREE.GLTFLoader():null,preset=lightingPreset(environmentOptions(gallerySettings).lighting,gallerySettings.outdoor),spot=preset.objectSpot,pool=preset.pool?lightPoolTexture():null;
  for(const art of artworksData.filter(item=>item.placement)){
-  const group=buildObjectGroup(THREE,art.placement,{loader,photoTexture:()=>TextureGenerator.createArtworkTexture(art).texture,onReady:()=>reelAssets.set(art.id,'ready'),onError:()=>{reelAssets.set(art.id,'error');this.showToast(t('room3d.modelFailed',{title:art.titleEn&&lang()==='en'?art.titleEn:art.title}));}});
+  const group=buildObjectGroup(THREE,art.placement,{loader,photoTexture:()=>TextureGenerator.createArtworkTexture(art),onReady:()=>reelAssets.set(art.id,'ready'),onError:()=>{reelAssets.set(art.id,'error');this.showToast(t('room3d.modelFailed',{title:art.titleEn&&lang()==='en'?art.titleEn:art.title}));}});
   this.scene.add(group);this.artworkObjects.push(group);
   const [x,z]=art.placement.position,light=new THREE.SpotLight(spot.color,spot.intensity,9,spot.angle,spot.penumbra,1.2),target=new THREE.Object3D();
   // 다크 뮤지엄 lights the work from the front and above, like a gallery track light, so its face is lit.
@@ -1459,14 +1399,51 @@ function lightPool(placement,texture){
  const beam=new THREE.Mesh(new THREE.CylinderGeometry(.06,radius*.8,4,32,1,true),new THREE.MeshBasicMaterial({color:0xffd9a8,transparent:true,opacity:.035,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,toneMapped:false}));
  beam.position.set(x,2,z);group.add(beam);return group;
 }
-const wallInspect=GalleryApp.inspectArtwork;
+function artworkView(app,art){
+ const height=window.innerHeight,headerBottom=document.querySelector('.top-header').getBoundingClientRect().bottom;
+ const tourTop=app.isTourActive?document.getElementById('tour-bar').getBoundingClientRect().top:height;
+ const verticalSpace=Math.max(.2,Math.min(.86,1-2*(Math.max(headerBottom,height-tourTop)+12)/height));
+ const fit={aspect:app.camera.aspect,fov:app.walkFov,verticalSpace};
+ if(art.placement){
+  const view=objectViewpoint(art.placement);
+  const center=new THREE.Vector3(...view.lookAt);
+  const position=new THREE.Vector3(view.position[0],app.player.height,view.position[1]);
+  const distance=position.distanceTo(center);
+  const bounds={width:Math.hypot(art.placement.span,art.depthCm/100),height:art.heightCm/100,depth:art.depthCm/200};
+  const {fov}=artworkFraming({...fit,...bounds,preferredDistance:distance,maxDistance:distance});
+  return {position,center,fov};
+ }
+ const center=new THREE.Vector3(...art.position);
+ const mount=artworkMount(art.frameStyle,art.canvasThickness),bounds=app.player.bounds;
+ const normal=new THREE.Vector3(0,0,1).applyAxisAngle(new THREE.Vector3(0,1,0),art.rotation[1]);
+ const maxDistance=art.wall==='front'?bounds.maxX-center.x:art.wall==='left'?center.z-bounds.minZ:bounds.maxZ-center.z;
+ const {distance,fov}=artworkFraming({...fit,width:art.size[0]+mount.border,height:art.size[1]+mount.border,depth:mount.depth,preferredDistance:Math.max(2,art.size[0]*1.15),maxDistance});
+ return {position:center.clone().addScaledVector(normal,distance),center,fov};
+}
+function applyArtworkView(app,{position,center,fov}){
+ app.camera.position.copy(position);
+ app.camera.fov=fov;
+ app.camera.updateProjectionMatrix();
+ app.camera.rotation.reorder('YXZ');
+ app.camera.lookAt(center);
+ app.player.position.copy(position);
+ app.player.yaw=app.camera.rotation.y;
+ app.player.pitch=app.camera.rotation.x;
+}
 GalleryApp.inspectArtwork=function(art){
- if(art.kind!=='object'||!art.placement)return wallInspect.call(this,art);
- this.isInspectMode=true;const view=objectViewpoint(art.placement),target=new THREE.Vector3(...view.lookAt),stop=new THREE.Vector3(view.position[0],this.player.height,view.position[1]);
- // Look slightly down at the object's centre so the whole piece stays in frame after the detail closes.
- this.player.yaw=view.yaw;this.player.pitch=Math.atan2(view.lookAt[1]-this.player.height,Math.hypot(view.position[0]-view.lookAt[0],view.position[1]-view.lookAt[2]));
- new TWEEN.Tween(this.camera.position).to(stop,matchMedia('(prefers-reduced-motion: reduce)').matches?0:1200).easing(TWEEN.Easing.Cubic.Out)
-  .onUpdate(()=>this.camera.lookAt(target)).onComplete(()=>{this.camera.position.copy(stop);this.player.position.copy(stop);this.camera.rotation.set(this.player.pitch,this.player.yaw,0,'YXZ');this.openModal(art);}).start();
+ this.artworkTween?.stop();
+ this.isInspectMode=true;
+ this.framedArtwork=art;
+ const {position,center,fov}=artworkView(this,art);
+ this.camera.fov=fov;
+ this.camera.updateProjectionMatrix();
+ this.artworkTween=new TWEEN.Tween(this.camera.position)
+  .to(position,matchMedia('(prefers-reduced-motion: reduce)').matches?0:1200).easing(TWEEN.Easing.Cubic.Out)
+  .onUpdate(()=>this.camera.lookAt(center)).onComplete(()=>{
+   this.artworkTween=null;
+   applyArtworkView(this,artworkView(this,art));
+   this.openModal(art);
+  }).start();
 };
 GalleryApp.requestPointerLock=function(){};
 GalleryApp.buildSunbeams=function(){}; // Daylight and real window shadows replace a luminous overlay plane.
@@ -1495,8 +1472,17 @@ function showTourStop(stop){
  document.getElementById('tour-forward').textContent=stop.index===stop.total?t('tour.finish'):t('tour.next');
  tourBar.hidden=false;GalleryApp.inspectArtwork(art);
 }
-function endTour(){tour.stop();GalleryApp.isTourActive=false;tourBar.hidden=true;GalleryApp.closeModal();}
-GalleryApp.startTour=function(){if(!artworksData.length)return;this.closeModal();tour=createTour(artworksData.map(art=>art.id));this.isTourActive=true;document.getElementById('start-overlay').classList.add('hidden');showTourStop(tour.start());};
+function endTour(){
+ const focusInside=tourBar.contains(document.activeElement)||document.getElementById('art-modal').open;
+ tour.stop();GalleryApp.isTourActive=false;tourBar.hidden=true;GalleryApp.closeModal();
+ if(focusInside)document.getElementById('btn-menu').focus();
+}
+GalleryApp.startTour=function(){
+ if(!artworksData.length)return;
+ this.closeModal();tour=createTour(artworksData.map(art=>art.id));
+ this.isTourActive=true;showTourStop(tour.start());
+ document.getElementById('tour-detail').focus();
+};
 GalleryApp.nextTourStop=function(){if(this.isTourActive)showTourStop(tour.next());};
 // Round works: a disc cropped from the image centre, with a canvas edge or paper only.
 // Free-form works: the transparent PNG itself, its alpha shaping both surface and shadow.
@@ -1513,28 +1499,22 @@ GalleryApp.buildShapedArtwork=function(group,art,index,texture,w,h,depth,sideMat
  const face=tag(new THREE.Mesh(new THREE.PlaneGeometry(w,h),material));face.position.z=0.01;
  face.customDepthMaterial=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:texture,alphaTest:.5});
 };
-const originalOpen=GalleryApp.openModal;
 GalleryApp.openModal=function(art){
  if(this.isTourActive&&!tourDetail)return;
  tourDetail=false;
- document.dispatchEvent(new CustomEvent('unframe-artwork-open',{detail:{id:art.id}}));
- originalOpen.call(this,art);const dialog=document.getElementById('art-modal');
- document.getElementById('modal-img').alt=art.image.alt||art.title;
- document.getElementById('modal-artist').textContent=[art.artist,art.year].filter(Boolean).join(', ');
- document.getElementById('modal-spec-year').closest('.art-spec-row').hidden=!art.year;
- document.getElementById('modal-spec-medium').closest('.art-spec-row').hidden=!art.medium;
- document.getElementById('tour-stop').hidden=!this.isTourActive;
- document.getElementById('modal-spec-price').closest('.art-spec-row').hidden=!gallerySettings.showPrices||!art.price;
- const badge=saleBadge(art.saleStatus),saleRow=document.getElementById('modal-spec-sale');
- saleRow.closest('.art-spec-row').hidden=!badge;
- if(badge)saleRow.innerHTML=`${badge.dot?`<span class="sale-dot" style="background:${badge.color}" aria-hidden="true"></span>`:''}${badge.label}`;
- document.getElementById('tour-next').hidden=!this.isTourActive;
- if(!dialog.open)dialog.showModal();
+ openArtworkDetails(art,gallerySettings,{inTour:this.isTourActive});
 };
 GalleryApp.closeModal=function(){
- const dialog=document.getElementById('art-modal');dialog.classList.remove('active');
- if(dialog.open){dialog.close();document.dispatchEvent(new CustomEvent('unframe-artwork-close'));}
- this.isInspectMode=this.isTourActive;this.camera.rotation.set(this.player.pitch,this.player.yaw,0,'YXZ');
+ closeArtworkDetails();
+ this.isInspectMode=this.isTourActive;
+ if(!this.isTourActive){
+  this.artworkTween?.stop();
+  this.artworkTween=null;
+  this.framedArtwork=null;
+  this.camera.fov=this.walkFov;
+  this.camera.updateProjectionMatrix();
+ }
+ this.camera.rotation.set(this.player.pitch,this.player.yaw,0,'YXZ');
 };
 GalleryApp.goToWall=function(view){
  if(this.isTourActive)endTour();this.closeModal();
@@ -1561,9 +1541,11 @@ export function mountRoom(settings,works){
   const room=roomOf(settings),entry=entryView(room);
   GalleryApp.player.bounds=playerBounds(room);GalleryApp.player.position.set(entry.position[0],GalleryApp.player.height,entry.position[1]);GalleryApp.player.yaw=entry.yaw;
  }
- reelAssets=new Map(works.map(work=>[work.id,'loading']));
- artworksData=sourceWorks=works.map(work=>({...work,titleEn:work.titleEn||work.title,titleKo:work.titleEn?work.title:'',frameStyle:work.frame,dataUrl:work.image.url,dimensions:work.kind==='object'?t('art.objectSize',{w:work.widthCm,d:work.depthCm,h:work.heightCm})+(work.copies>1?' · '+t('art.copies',{count:work.copies}):''):work.shape==='circle'?t('art.diameter',{w:work.widthCm}):`${work.heightCm} × ${work.widthCm} cm`}));
+ reelAssets=new Map(works.map(work=>[work.id,work.kind==='object'?'loading':work.image.state||'loading']));
+ artworkTextures=new Map();
+ artworksData=sourceWorks=works.map(work=>({...work,frameStyle:work.frame,dimensions:viewingDimensions(work)}));
  GalleryApp.init();
+ GalleryApp.walkFov=GalleryApp.camera.fov;
  bindTouchLook(GalleryApp.container,GalleryApp);
  const release=()=>{for(const key of Object.keys(GalleryApp.keys))GalleryApp.keys[key]=false;};
  window.addEventListener('blur',release);document.addEventListener('visibilitychange',release);
@@ -1576,8 +1558,24 @@ export function mountRoom(settings,works){
  document.getElementById('tour-prev').onclick=()=>{if(GalleryApp.isTourActive)showTourStop(tour.prev());};
  document.getElementById('tour-detail').onclick=()=>{const stop=tour.current();if(!stop)return;tourDetail=true;GalleryApp.openModal(artworksData.find(art=>art.id===stop.id));};
  document.getElementById('btn-close').addEventListener('click',()=>{if(GalleryApp.isTourActive)endTour();});
- mountHud();
- document.getElementById('enter-gallery-btn').addEventListener('click',watchFrameRate,{once:true});
+ const hud=mountHud();
+ let entered=false;
+ function enter(guided){
+  document.body.classList.add('hud-entered');
+  hud.wake();
+  if(!entered){entered=true;watchFrameRate();}
+  if(guided)GalleryApp.startTour();
+  else if(GalleryApp.isTourActive)endTour();
+ }
+ function updateArtworkImage(art){
+  if(art.kind!=='object')reelAssets.set(art.id,art.image.state);
+  const texture=artworkTextures.get(art.id);
+  if(!texture||!art.image.element)return;
+  texture.image=art.image.element;
+  texture.needsUpdate=true;
+  for(const edge of texture.userData?.edgeMaps||[]){edge.image=texture.image;edge.needsUpdate=true;}
+  texture.userData?.onReady?.(texture);
+ }
  const stop=()=>{GalleryApp.disposed=true;cancelAnimationFrame(GalleryApp.animationFrame);TWEEN.removeAll();GalleryApp.outdoorEnvironment?.dispose();GalleryApp.scene.traverse(object=>{object.geometry?.dispose();for(const material of [object.material].flat().filter(Boolean)){for(const texture of new Set([material.map,material.bumpMap,material.emissiveMap].filter(Boolean)))texture.dispose();material.dispose();}});GalleryApp.renderer.dispose();};
  // Back/forward cache retains the live room; dispose only when leaving for good.
  window.addEventListener('pagehide',event=>{if(!event.persisted)stop();});
@@ -1611,5 +1609,5 @@ export function mountRoom(settings,works){
   try{const fov=view.fov??reel.fov;if(reel.camera.fov!==fov){reel.camera.fov=fov;reel.camera.updateProjectionMatrix();}reel.camera.position.set(...view.position);reel.camera.lookAt(...view.target);GalleryApp.renderer.render(GalleryApp.scene,reel.camera);canvas.getContext('2d').drawImage(GalleryApp.renderer.domElement,0,0,canvas.width,canvas.height);}
   finally{if(single)endReel();}
  };
- return {captureEntry,captureWall,reelInfo,beginReel,renderReelFrame,endReel,applyLook:({theme,wallColor})=>{GalleryApp.setTheme(theme);GalleryApp.materials.walls.color.set(wallColor);},close:()=>GalleryApp.closeModal(),inspect:id=>{const art=artworksData.find(work=>work.id===id);if(art){document.getElementById('start-overlay').classList.add('hidden');GalleryApp.inspectArtwork(art);}},stop};
+ return {enter,updateArtworkImage,captureEntry,captureWall,reelInfo,beginReel,renderReelFrame,endReel,applyLook:({theme,wallColor})=>{GalleryApp.setTheme(theme);GalleryApp.materials.walls.color.set(wallColor);},close:()=>GalleryApp.closeModal(),inspect:id=>{const art=artworksData.find(work=>work.id===id);if(art){document.getElementById('start-overlay').classList.add('hidden');GalleryApp.inspectArtwork(art);}},stop};
 }

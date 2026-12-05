@@ -10,3 +10,13 @@ export function createTour(ids){
   stop(){index=-1;}
  };
 }
+
+// Three's field of view is vertical. Fit the full artwork within both axes and
+// widen the lens when there is no more room to step back.
+export function artworkFraming({width,height,aspect,fov,verticalSpace=0.86,preferredDistance,maxDistance=Infinity,depth=0}){
+ const tangent=Math.tan(fov*Math.PI/360);
+ const requiredTangentDistance=Math.max(width/(2*aspect*.86),height/(2*verticalSpace));
+ const distance=Math.min(maxDistance,Math.max(preferredDistance,depth+requiredTangentDistance/tangent));
+ const fitFov=2*Math.atan(requiredTangentDistance/Math.max(.1,distance-depth))*180/Math.PI;
+ return {distance,fov:Math.max(fov,fitFov)};
+}

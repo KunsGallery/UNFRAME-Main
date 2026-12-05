@@ -13,7 +13,6 @@ export function mountHud({idleMs=4000}={}){
  let timer;
  const wake=()=>{body.classList.remove('hud-idle');clearTimeout(timer);timer=setTimeout(()=>{if(body.classList.contains('hud-entered')&&!panel.classList.contains('menu-open'))body.classList.add('hud-idle');},idleMs);};
  for(const type of ['pointermove','pointerdown','keydown','touchstart','wheel'])addEventListener(type,wake,{passive:true});
- document.getElementById('enter-gallery-btn').addEventListener('click',()=>{body.classList.add('hud-entered');wake();});
  document.getElementById('btn-help').addEventListener('click',()=>body.classList.remove('hud-entered'));
  return {wake,setOpen};
 }

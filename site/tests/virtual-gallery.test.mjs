@@ -50,7 +50,19 @@ test('optional finishes preserve legacy defaults and physical canvas dimensions'
 });
 
 test('legacy environment uses general lighting and plain ceiling without replacing outdoor visibility',()=>{assert.deepEqual(environmentOptions({outdoor:true}),{lighting:'general',ceiling:'plain',outdoor:true});assert.equal(environmentOptions({outdoor:false}).outdoor,false);});
-import {createTour} from '../js/virtual-tour.js';
+import {artworkFraming,createTour} from '../js/virtual-tour.js';
+
+test('wall artwork fits both axes in a narrow tour viewport',()=>{
+ const viewport={aspect:390/844,fov:60,verticalSpace:.56,preferredDistance:2};
+ const portrait=artworkFraming({...viewport,width:1.22,height:1.22,depth:.08});
+ assert.ok(portrait.distance>2);
+ assert.equal(portrait.fov,60);
+ const wide=artworkFraming({...viewport,width:5,height:1.5,depth:.08,maxDistance:6});
+ assert.equal(wide.distance,6);
+ const tangent=Math.tan(wide.fov*Math.PI/360);
+ assert.ok(2*(wide.distance-.08)*tangent*viewport.aspect*.86>=5-1e-9);
+ assert.ok(2*(wide.distance-.08)*tangent*viewport.verticalSpace>=1.5);
+});
 import {inputHint} from '../js/virtual-hud.js';
 test('guided tour walks forward and back and ends after the last artwork',()=>{
  const tour=createTour(['a','b','c']);

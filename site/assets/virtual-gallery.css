@@ -43,3 +43,35 @@ body:has(#tour-bar:not([hidden])) .nav-controls-container,body:has(#tour-bar:not
 /* Set on <html> by an inline head script so the studio preview never flashes the entry window. */
 .embed-preview #start-overlay,.embed-preview .top-header,.embed-preview .top-right-panel,.embed-preview .nav-controls-container,.embed-preview .bottom-left-panel,.embed-preview #crosshair,.embed-preview #tour-bar,.embed-preview #toast-msg{display:none!important}
 .sale-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:0}
+
+body:has(#start-overlay:not(.hidden)) :is(.top-header,.top-right-panel,.nav-controls-container,.bottom-left-panel,#tour-bar){visibility:hidden}
+.start-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.start-actions button{min-height:44px;margin:0}
+.start-actions .enter-btn{width:100%;padding:9px 12px;font-size:14px}
+.start-actions .glass-btn{font-size:14px}
+.start-works{grid-column:1/-1}
+.start-card #start-help{margin-bottom:8px}
+#start-progress:empty{display:none}
+.tour-bar-caption{display:flex;align-items:center;gap:10px;min-width:0}
+#tour-progress{white-space:nowrap}
+.tour-bar-actions button{min-height:44px}
+body.hud-idle #tour-bar:focus-within,
+body.hud-idle .top-right-panel:focus-within,
+body.hud-idle .top-header:focus-within{opacity:1}
+.artwork-image-feedback{text-align:center;color:var(--ink);padding:18px}
+.artwork-image-feedback p{font-size:14px;line-height:1.5;margin:0 0 8px}
+.virtual-work .virtual-work-preview{width:100%;height:180px;display:grid;place-items:center;background:#e7e9e3;margin:0}
+.virtual-work .virtual-work-preview>span{margin:0;padding:8px;text-align:center}
+@media(max-width:700px){
+ #tour-bar{width:max-content;max-width:calc(100vw - 32px)}
+ .tour-bar-caption{justify-content:center;width:100%}
+ #tour-title{flex:0 1 auto}
+ .tour-bar-actions{justify-content:center}
+}
+@media(max-width:650px){
+ .virtual-work .virtual-work-preview{height:130px}
+}
+.start-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:14px}
+.start-footer .virtual-return{margin:0}
+#entry-preview-mode{font-size:11px;color:var(--blue);margin-top:10px}
+.artwork-modal-img:focus-visible{outline:3px solid var(--blue);outline-offset:4px}
