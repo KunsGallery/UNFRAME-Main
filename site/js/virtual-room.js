@@ -462,10 +462,10 @@ let emptyArtwork;
       mouse: new THREE.Vector2(),
 
       player: {
-        // Eye height: close to the 2 m centre line works hang on, so they are met straight on.
-        height: 1.9,
+        // Eye height of a standing visitor; works hang with their centre at about 1.55 m.
+        height: 1.6,
         speed: 5.5,
-        position: new THREE.Vector3(0, 1.9, 0),
+        position: new THREE.Vector3(0, 1.6, 0),
         yaw: Math.PI / 2,
         pitch: 0,
         bounds: {
@@ -976,15 +976,13 @@ let emptyArtwork;
 
           // 4. Detailed 3D Plaque Caption
           const plaqueTexture = TextureGenerator.createPlaqueTexture(art);
-          const plaqueGeo = new THREE.PlaneGeometry(0.44, 0.22);
-          const plaqueMat = new THREE.MeshStandardMaterial({
-            map: plaqueTexture,
-            roughness: 0.35,
-            metalness: 0.05
-          });
+          // A 30 x 15 cm white wall label, flat on the wall beside the work's lower edge. It is drawn
+          // unlit so it stays paper-white under any lighting (dimmed in the dark museum).
+          const plaqueGeo = new THREE.PlaneGeometry(0.30, 0.15);
+          const plaqueMat = new THREE.MeshBasicMaterial({map: plaqueTexture, toneMapped: false,
+            color: environmentOptions(gallerySettings).lighting === 'museum' ? 0x8a8a86 : 0xf2f2ee});
           const plaque = new THREE.Mesh(plaqueGeo, plaqueMat);
-          plaque.position.set(w / 2 + 0.30, -h / 2 + 0.11, 0.006);
-          plaque.castShadow = true;
+          plaque.position.set(w / 2 + 0.23, -h / 2 + 0.075, 0.003);
           plaque.userData = { isArtwork: true, data: art, index: index };
           group.add(plaque);
 
@@ -993,8 +991,9 @@ let emptyArtwork;
 
           // 5. Gallery Museum Track Spotlight (a baked room uses a pre-rendered light pool instead)
           if(baked){group.add(wallLightPool(THREE,baked,w,h));return;}
-          const cfg = this.wallConfigs[art.wall] || this.wallConfigs['front'];
-          const spotPos = cfg.getSpotPos(cfg.axis === 'Z' ? art.position[2] : art.position[0]);
+          // The track light hangs 2.4 m out from the work's own wall, so it follows the room size.
+          const out={front:[1,0],right:[0,1],left:[0,-1]}[art.wall]||[1,0];
+          const spotPos=[art.position[0]+out[0]*2.4,4.15,art.position[2]+out[1]*2.4];
 
           const {wallSpot}=lightingPreset(environmentOptions(gallerySettings).lighting,gallerySettings.outdoor);
           const spotLight = new THREE.SpotLight(wallSpot.color, wallSpot.intensity, 12, wallSpot.angle, wallSpot.penumbra, 1.2);
@@ -1448,10 +1447,10 @@ GalleryApp.inspectArtwork=function(art){
 GalleryApp.requestPointerLock=function(){};
 GalleryApp.buildSunbeams=function(){}; // Daylight and real window shadows replace a luminous overlay plane.
 GalleryApp.buildOutdoorGarden=function(){this.outdoorEnvironment=buildOutdoor(THREE,this.scene,this.renderer,()=>TextureGenerator.createPhotorealisticForestTexture(),{leafCount:QUALITY[quality].leaves,offsetX:roomOf(gallerySettings).w/2-8});};
-// Caption sits 8cm beside the work at a 2:1 ratio with large type, readable from viewing distance.
+// The wall label's text at 2:1, white paper with dark type, readable from viewing distance.
 TextureGenerator.createPlaqueTexture=function(art){
  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=512;
- const context=canvas.getContext('2d');context.fillStyle='#f6f4ee';context.fillRect(0,0,1024,512);context.fillStyle='#19211e';
+ const context=canvas.getContext('2d');context.fillStyle='#ffffff';context.fillRect(0,0,1024,512);context.fillStyle='#19211e';
  context.font='600 64px Noto Sans KR';context.fillText(art.title,48,96,928);
  context.font='42px Noto Sans KR';
  const lines=[art.artist,[art.year,art.medium].filter(Boolean).join(' · '),art.dimensions,...(gallerySettings.showPrices&&art.price?[art.price]:[])].filter(Boolean);

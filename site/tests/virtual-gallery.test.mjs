@@ -23,6 +23,11 @@ test('real dimensions remain unchanged when works are reflowed onto two rows',()
  assert.deepEqual(layoutArtworks(works.reverse()).map(art=>art.id),laid.map(art=>art.id));
  const portrait=layoutArtworks([{...artwork,id:'portrait',widthCm:90,heightCm:160}])[0];
  assert.deepEqual(portrait.size,[.9,1.6]);
+ assert.ok(Math.abs(layoutArtworks([artwork])[0].position[1]-1.55)<1e-9,'a single row hangs centred at 1.55 m');
+ assert.ok(Math.abs(portrait.position[1]-1.55)<1e-9);
+ const tall=layoutArtworks([{...artwork,id:'tall',widthCm:100,heightCm:300}])[0];
+ assert.ok(tall.position[1]-1.5>=.3-1e-9,'tall works keep 30 cm off the floor');
+ for(const art of laid)assert.ok(art.position[1]-art.size[1]/2>=.3-1e-9&&art.position[1]+art.size[1]/2<=3.9+1e-9,'stacked rows stay on the wall');
 });
 test('large works are rejected rather than silently shrunk; physical frame borders also consume wall space',()=>{
  const artwork={...emptyArtwork(),id:'art',title:'대형 작품',artist:'작가',widthCm:500,heightCm:300};

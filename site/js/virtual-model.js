@@ -93,7 +93,8 @@ export function layoutArtworks(artworks,roomSize){
   if(row.items.length)rows.push(row);
   const totalHeight=rows.reduce((sum,item)=>sum+item.height,0)+Math.max(0,rows.length-1)*rowGap;
   if(totalHeight>wallHeight)throw new Error(`${WALLS[wall]}의 작품들이 실제 크기로는 현재 벽에 모두 들어가지 않습니다. 일부 작품을 다른 벽면으로 옮겨주세요. 자동 축소는 하지 않습니다.`);
-  let top=rows.length===1?Math.min(3.9,Math.max(2+totalHeight/2,.3+totalHeight)):2.1+totalHeight/2;
+  // Museum hang: a single row centred at 1.55 m, stacked rows around 1.75 m, never closer than 30 cm to the floor.
+  let top=Math.min(3.9,Math.max((rows.length===1?1.55:1.75)+totalHeight/2,.3+totalHeight));
   for(const packed of rows){
    let cursor=-packed.width/2;const y=top-packed.height/2;
    for(const {art,width,height,outerWidth} of packed.items){
