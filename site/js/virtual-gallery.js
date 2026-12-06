@@ -246,7 +246,7 @@ async function show(id){
    };
   }
   if(!submissionId&&!embedded.embed&&(authorized||preview&&demo)){
-   const reel=document.createElement('button');reel.type='button';reel.className='glass-btn';reel.textContent=t('vg.makeReel');reel.disabled=!artworks.length;reel.onclick=()=>openReelStudio({room,artworks,exhibition:shownExhibition,settings});$('#start-info').after(reel);
+   const reel=document.createElement('button');reel.type='button';reel.className='glass-btn';reel.textContent=t('vg.makeReel');reel.disabled=!artworks.length;reel.onclick=()=>openReelStudio({room,artworks,exhibition:shownExhibition,settings,galleryId:id});$('#start-info').after(reel);
   }
   if(embedded.embed){$('#start-overlay').classList.add('hidden');addEventListener('message',event=>{if(event.origin!==location.origin||event.source!==parent)return;const look=lookFromMessage(event.data);if(look)room.applyLook(look);});}
  }catch(error){

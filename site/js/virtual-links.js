@@ -18,10 +18,16 @@ export function wallViewpoint(wall,room=ROOMS.large){
  return {...WALL_VIEWS[wall],position};
 }
 export const entryView=room=>({position:[-room.w/2+4.2,0],yaw:Math.PI/2});
-// Where visitors arrive: across the room from the title wall by the entrance, turned a little towards
-// it, so the title and the works on the right-hand wall are both in view.
-export function arrivalView(room){
+// Where visitors arrive: just inside the entrance, in the corner where the window line meets the left
+// wall, looking diagonally into the room. The title wall (artist and exhibition title, at the window end
+// of the right-hand wall) sits at the right edge of the screen and the rest of the room opens to its
+// left. `aspect` is the screen's width / height and `fov` the camera's vertical angle, so the title
+// keeps its place on a phone held upright as on a wide monitor.
+export const ARRIVAL_EDGE=.82;
+export function arrivalView(room,aspect=16/9,fov=50){
  const spot=titleSpot(room);if(!spot)return entryView(room);
- const position=[spot.x-3,-room.d/2+4.8],target=[spot.x-1.2,-room.d/2];
- return {position,yaw:Math.atan2(position[0]-target[0],position[1]-target[1])};
+ const position=[room.w/2-1.6,room.d/2-1.4],edge=[spot.x+spot.width/2,spot.z];
+ const bearing=Math.atan2(position[0]-edge[0],position[1]-edge[1]);
+ const half=Math.atan(Math.tan(fov*Math.PI/360)*aspect),offset=Math.atan(ARRIVAL_EDGE*Math.tan(half));
+ return {position,yaw:bearing+offset};
 }

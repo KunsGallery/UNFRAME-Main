@@ -1345,7 +1345,7 @@ let emptyArtwork,onDocument;
 
       resetCamera: function() {
         this.closeModal();
-        const entry = arrivalView(roomOf(gallerySettings));
+        const entry = arrivalView(roomOf(gallerySettings),this.camera.aspect,this.camera.fov);
         const defaultPos = new THREE.Vector3(entry.position[0], this.player.height, entry.position[1]);
         new TWEEN.Tween(this.camera.position)
           .to(defaultPos, window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:1000)
@@ -1608,7 +1608,7 @@ export function mountRoom(settings,works,{onDocument:openDocument}={}){
  layoutArtworks(works,settings.roomSize);placeObjects(works,settings.roomSize); // Validate placement before allocating the scene.
  gallerySettings=settings;quality=deviceQuality();
  { // Arrival and walkable area follow the chosen room size.
-  const room=roomOf(settings),entry=arrivalView(room);
+  const room=roomOf(settings),entry=arrivalView(room,GalleryApp.camera?.aspect||window.innerWidth/window.innerHeight,GalleryApp.camera?.fov||50);
   GalleryApp.player.bounds=playerBounds(room);GalleryApp.player.position.set(entry.position[0],GalleryApp.player.height,entry.position[1]);GalleryApp.player.yaw=entry.yaw;
  }
  reelAssets=new Map(works.map(work=>[work.id,work.kind==='object'?'loading':work.image.state||'loading']));
@@ -1674,9 +1674,17 @@ export function mountRoom(settings,works,{onDocument:openDocument}={}){
   if(!reel)return;const renderer=GalleryApp.renderer;renderer.setPixelRatio(reel.ratio);reel=null;GalleryApp.reelActive=false;
   renderer.setSize(window.innerWidth,window.innerHeight);GalleryApp.camera.aspect=window.innerWidth/window.innerHeight;GalleryApp.camera.updateProjectionMatrix();renderer.render(GalleryApp.scene,GalleryApp.camera);
  };
- const renderReelFrame=(canvas,view)=>{
+ // `rect` ({x,y,w,h}) draws the view into one panel of the frame: the camera takes the panel's
+ // aspect, renders at the frame size and is scaled into the panel. `view.roll` tilts the horizon.
+ const renderReelFrame=(canvas,view,rect=null)=>{
   const single=!reel||reel.width!==canvas.width||reel.height!==canvas.height;if(single)beginReel(canvas.width,canvas.height);
-  try{const fov=view.fov??reel.fov;if(reel.camera.fov!==fov){reel.camera.fov=fov;reel.camera.updateProjectionMatrix();}reel.camera.position.set(...view.position);reel.camera.lookAt(...view.target);GalleryApp.renderer.render(GalleryApp.scene,reel.camera);canvas.getContext('2d').drawImage(GalleryApp.renderer.domElement,0,0,canvas.width,canvas.height);}
+  try{
+   const fov=view.fov??reel.fov,aspect=rect?rect.w/rect.h:canvas.width/canvas.height;
+   if(reel.camera.fov!==fov||reel.camera.aspect!==aspect){reel.camera.fov=fov;reel.camera.aspect=aspect;reel.camera.updateProjectionMatrix();}
+   reel.camera.position.set(...view.position);reel.camera.lookAt(...view.target);if(view.roll)reel.camera.rotateZ(view.roll);
+   GalleryApp.renderer.render(GalleryApp.scene,reel.camera);
+   const ctx=canvas.getContext('2d');if(rect)ctx.drawImage(GalleryApp.renderer.domElement,0,0,canvas.width,canvas.height,rect.x,rect.y,rect.w,rect.h);else ctx.drawImage(GalleryApp.renderer.domElement,0,0,canvas.width,canvas.height);
+  }
   finally{if(single)endReel();}
  };
  return {enter,updateArtworkImage,captureEntry,captureWall,reelInfo,beginReel,renderReelFrame,endReel,applyLook:({theme,wallColor})=>{GalleryApp.setTheme(theme);GalleryApp.materials.walls.color.set(wallColor);},close:()=>GalleryApp.closeModal(),inspect:id=>{const art=artworksData.find(work=>work.id===id);if(art){document.getElementById('start-overlay').classList.add('hidden');GalleryApp.inspectArtwork(art);}},stop};

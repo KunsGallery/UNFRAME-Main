@@ -5,6 +5,7 @@ import {tourScenes,tourTimeline,tourCamera,tourOverlay,qrFor,TOUR_MAX_WORKS} fro
 import {DEFAULT_TIMELINE,beatTimeline,waveformPeaks,loudestWindow,detectBeat,normalizeGain,upTracks,decodeMusic,monoSamples} from './reel-music.js';
 import {objectObstacles} from './object-placement.js';
 import {encoderPlan,encodeReel} from './reel-encoder.js';
+import {REEL_STYLES,autoStyle,styleContext,styleFrame,captionWindow,splitPanels} from './reel-styles.js';
 
 // A 30 second 9:16 promotional reel recorded from the saved gallery. Staff-only, so the copy is
 // Korean like the admin. Shots: 0–5s intro, 5–26s the chosen works (up to five) in order, 26–30s end card.
@@ -131,14 +132,27 @@ export function overlay(canvas,shot,time,total,{title,subtitle,dates,details=fal
  if(shot.type==='end'){y+=22*s;ctx.font=`500 ${Math.round(22*s)}px ${SANS}`;ctx.fillStyle='#fff';ctx.fillText('@unframe.kr',box.left,y);y+=32*s;ctx.font=`400 ${Math.round(19*s)}px ${SANS}`;ctx.fillStyle='rgba(255,255,255,.8)';ctx.fillText('버추얼 갤러리는 프로필 링크에서',box.left,y);}
  ctx.restore();
 }
-export function openReelStudio({room,artworks,exhibition,settings}){
+// The split style's caption sits on a dark plate between the two panels.
+export function splitOverlay(canvas,shot,time,total,{title,subtitle,details=false},plate){
+ const ctx=canvas.getContext('2d'),w=canvas.width,s=w/720,box=textLayout(w,canvas.height);
+ ctx.fillStyle='#0e0e0e';ctx.fillRect(plate.x,plate.y,plate.w,plate.h);
+ ctx.save();ctx.globalAlpha=textAlpha(time,shot.start,shot.end);ctx.fillStyle='#fff';ctx.textBaseline='top';
+ let y=plate.y+plate.h*.14;
+ ctx.font=`500 ${Math.round(15*s)}px ${SANS}`;ctx.letterSpacing=`${Math.round(3*s)}px`;ctx.fillText(shot.type==='art'?`UNFRAME · ${shot.index+1} / ${total}`:'UNFRAME · VIRTUAL GALLERY',box.left,y);ctx.letterSpacing='0px';y+=28*s;
+ ctx.font=`600 ${Math.round(34*s)}px ${SERIF}`;y+=textLines(ctx,shot.type==='art'?shot.work.title:title,box.left,y,box.maxWidth,42*s,1)*42*s+6*s;
+ ctx.font=`400 ${Math.round(19*s)}px ${SANS}`;ctx.fillStyle='rgba(255,255,255,.85)';
+ const line=shot.type==='art'?[shot.work.artist,details?workDetail(shot.work):''].filter(Boolean).join(' · '):subtitle;
+ textLines(ctx,line,box.left,y,box.maxWidth,26*s,1);
+ ctx.restore();
+}
+export function openReelStudio({room,artworks,exhibition,settings,galleryId=''}){
  if(!document.querySelector('link[data-reel-fonts]')){const link=document.createElement('link');link.rel='stylesheet';link.href='https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500&family=Noto+Serif+KR:wght@600&display=swap';link.dataset.reelFonts='';document.head.append(link);}
  const dialog=document.createElement('dialog');dialog.className='reel-dialog';dialog.setAttribute('aria-labelledby','reel-heading');
  const date=exhibition.startDate&&exhibition.endDate?`${exhibition.startDate.replaceAll('-','.')} — ${exhibition.endDate.replaceAll('-','.')}`:'';
  const supported=window.MediaRecorder?mimeType():'',format=supported?formatInfo(supported):null;
  const formatNote=!supported?'이 브라우저는 영상 저장을 지원하지 않습니다. 최신 크롬이나 사파리에서 만들어주세요.':format.instagram?'MP4로 저장되어 인스타그램에 바로 올릴 수 있습니다.':'이 브라우저는 WebM으로만 저장합니다. 인스타그램에 올리려면 최신 크롬이나 사파리에서 만들거나 MP4로 변환해주세요.';
  const LIVE_NOTE=' 이 브라우저는 화면을 재생하며 촬영하므로 촬영 중에는 이 화면을 열어두세요.';
- dialog.innerHTML=`<div class="reel-shell"><header class="reel-head"><div><span>UNFRAME / VIRTUAL GALLERY</span><h2 id="reel-heading">전시 릴스 만들기</h2><p data-lead>저장된 갤러리로 30초 영상을 만듭니다.</p></div><button type="button" data-close aria-label="릴스 제작 닫기">닫기 ×</button></header><div class="reel-body"><div class="reel-preview"><canvas width="360" height="640" aria-label="릴스 미리보기"></canvas><p data-preview-label>작품을 선택하고 미리보기를 시작하세요.</p></div><div class="reel-settings"><label>영상 종류<select data-mode><option value="reel">릴스 · 30초 · 세로 (인스타그램)</option><option value="tour">투어 영상 · 약 50초 · 가로 (유튜브 · 홈페이지)</option></select></label><label class="reel-check" data-vertical-wrap hidden><input type="checkbox" data-vertical> 세로로 만들기</label><label>전시 제목<input data-title maxlength="100" value="${e(exhibition.title||settings.title||'')}"></label><label>소개 문구 <small>선택</small><input data-subtitle maxlength="100" value="${e(settings.artistName||'')}"></label><label>전시 기간 <small>선택</small><input data-dates maxlength="100" value="${e(date)}"></label><label>촬영 스타일<select data-style><option value="tour">공간 투어</option><option value="detail">작품 집중</option></select></label><label class="reel-check"><input type="checkbox" data-details> 작품 연도·재료 표시</label><label class="reel-check"><input type="checkbox" data-film checked> 필름 톤 (비네팅 · 그레인)</label><fieldset class="reel-music"><legend>음악 <small>선택</small></legend><select data-music aria-label="음악"><option value="">음악 없음</option><optgroup label="UP 곡 · 언프레임 발행" data-up></optgroup><option value="file">내 음악 파일 올리기…</option></select><input type="file" data-music-file accept="audio/*" hidden><canvas data-wave width="640" height="72" hidden aria-label="음악 파형 · 눌러서 시작점 바꾸기"></canvas><label class="reel-check"><input type="checkbox" data-beat checked> 박자에 맞춰 장면 바꾸기</label><p data-music-info>시중 음원은 인스타그램에서 음소거될 수 있습니다. UP 곡이나 사용 허락을 받은 곡을 쓰세요.</p></fieldset><fieldset><legend>영상에 담을 작품</legend><p data-max>최대 ${REEL_MAX_WORKS}점 · 선택 순서대로 촬영합니다.</p><div data-works>${artworks.map((art,i)=>`<label class="reel-work"><input type="checkbox" value="${e(art.id)}" ${i<3?'checked':''}><span>${e(art.title||'제목 없음')}<small>${e(art.artist||'')}</small></span></label>`).join('')}</div><ol class="reel-order" data-order aria-label="촬영 순서"></ol></fieldset><label>영상 크기<select data-size><option value="720">720 × 1280 · 권장</option><option value="1080">1080 × 1920 · 고화질</option></select></label><p class="reel-note"><span data-format-note>${formatNote}${supported?LIVE_NOTE:''}</span> 음악을 고르지 않으면 소리 없이 저장됩니다(인스타그램에서 추가할 수 있습니다). 다크 뮤지엄 조명 갤러리에서 찍으면 더 고급스럽게 나옵니다.</p><div class="reel-actions"><button type="button" data-preview>미리보기</button><button type="button" data-record ${supported||window.VideoEncoder?'':'disabled'}>영상 만들기</button><button type="button" data-cancel hidden>취소</button><a data-download hidden>영상 다운로드</a></div><progress data-progress max="30" value="0" aria-label="촬영 진행률"></progress><p class="reel-status" role="status" aria-live="polite" data-status></p><video data-video controls playsinline hidden></video></div></div></div>`;
+ dialog.innerHTML=`<div class="reel-shell"><header class="reel-head"><div><span>UNFRAME / VIRTUAL GALLERY</span><h2 id="reel-heading">전시 릴스 만들기</h2><p data-lead>저장된 갤러리로 30초 영상을 만듭니다.</p></div><button type="button" data-close aria-label="릴스 제작 닫기">닫기 ×</button></header><div class="reel-body"><div class="reel-preview"><canvas width="360" height="640" aria-label="릴스 미리보기"></canvas><p data-preview-label>작품을 선택하고 미리보기를 시작하세요.</p></div><div class="reel-settings"><label>영상 종류<select data-mode><option value="reel">릴스 · 30초 · 세로 (인스타그램)</option><option value="tour">투어 영상 · 약 50초 · 가로 (유튜브 · 홈페이지)</option></select></label><label class="reel-check" data-vertical-wrap hidden><input type="checkbox" data-vertical> 세로로 만들기</label><label>전시 제목<input data-title maxlength="100" value="${e(exhibition.title||settings.title||'')}"></label><label>소개 문구 <small>선택</small><input data-subtitle maxlength="100" value="${e(settings.artistName||'')}"></label><label>전시 기간 <small>선택</small><input data-dates maxlength="100" value="${e(date)}"></label><label data-style-wrap>촬영 스타일<select data-style><option value="auto">자동 · 작가마다 다르게</option>${Object.entries(REEL_STYLES).map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select><small data-style-note></small></label><label class="reel-check"><input type="checkbox" data-details> 작품 연도·재료 표시</label><label class="reel-check"><input type="checkbox" data-film checked> 필름 톤 (비네팅 · 그레인)</label><fieldset class="reel-music"><legend>음악 <small>선택</small></legend><select data-music aria-label="음악"><option value="">음악 없음</option><optgroup label="UP 곡 · 언프레임 발행" data-up></optgroup><option value="file">내 음악 파일 올리기…</option></select><input type="file" data-music-file accept="audio/*" hidden><canvas data-wave width="640" height="72" hidden aria-label="음악 파형 · 눌러서 시작점 바꾸기"></canvas><label class="reel-check"><input type="checkbox" data-beat checked> 박자에 맞춰 장면 바꾸기</label><p data-music-info>시중 음원은 인스타그램에서 음소거될 수 있습니다. UP 곡이나 사용 허락을 받은 곡을 쓰세요.</p></fieldset><fieldset><legend>영상에 담을 작품</legend><p data-max>최대 ${REEL_MAX_WORKS}점 · 선택 순서대로 촬영합니다.</p><div data-works>${artworks.map((art,i)=>`<label class="reel-work"><input type="checkbox" value="${e(art.id)}" ${i<3?'checked':''}><span>${e(art.title||'제목 없음')}<small>${e(art.artist||'')}</small></span></label>`).join('')}</div><ol class="reel-order" data-order aria-label="촬영 순서"></ol></fieldset><label>영상 크기<select data-size><option value="720">720 × 1280 · 권장</option><option value="1080">1080 × 1920 · 고화질</option></select></label><p class="reel-note"><span data-format-note>${formatNote}${supported?LIVE_NOTE:''}</span> 음악을 고르지 않으면 소리 없이 저장됩니다(인스타그램에서 추가할 수 있습니다). 다크 뮤지엄 조명 갤러리에서 찍으면 더 고급스럽게 나옵니다.</p><div class="reel-actions"><button type="button" data-preview>미리보기</button><button type="button" data-record ${supported||window.VideoEncoder?'':'disabled'}>영상 만들기</button><button type="button" data-cancel hidden>취소</button><a data-download hidden>영상 다운로드</a></div><progress data-progress max="30" value="0" aria-label="촬영 진행률"></progress><p class="reel-status" role="status" aria-live="polite" data-status></p><video data-video controls playsinline hidden></video></div></div></div>`;
  document.body.append(dialog);const $=q=>dialog.querySelector(q),canvas=$('canvas'),status=$('[data-status]'),progress=$('progress'),boxes=[...dialog.querySelectorAll('[data-works] input')];
  let selected=boxes.filter(x=>x.checked).map(x=>x.value),busy=false,abort=null,url='';
  const titleOf=id=>artworks.find(art=>art.id===id)?.title||'제목 없음';
@@ -166,8 +180,13 @@ export function openReelStudio({room,artworks,exhibition,settings}){
  const tourMode=()=>$('[data-mode]').value==='tour',landscape=()=>tourMode()&&!$('[data-vertical]').checked;
  function maxWorks(){return tourMode()?TOUR_MAX_WORKS:REEL_MAX_WORKS;}
  function videoLength(){return tourMode()?tourTimeline(tourScenes(selected.map(id=>{const art=artworks.find(work=>work.id===id)||{};return {id,kind:art.kind||'flat',wall:art.wall};}))).total:REEL_DURATION;}
+ const seed=galleryId||exhibition.id||exhibition.title||'';
+ const chosenStyle=()=>{const value=$('[data-style]').value;return value==='auto'?autoStyle(seed):value;};
+ const STYLE_NOTES={tour:'입구에서 작품 앞으로 걸어가며 촬영합니다.',detail:'작품 가까이에서 천천히 촬영합니다.',beat:'박자마다 앵글이 바뀌는 짧은 컷으로 이어집니다.',match:'작품이 화면을 가득 채우는 순간 다음 작품으로 넘어갑니다.',split:'위아래 두 화면이 같은 작품을 다른 앵글로 보여줍니다.'};
+ const showStyle=()=>{const style=chosenStyle();$('[data-style-note]').textContent=($('[data-style]').value==='auto'?`이 갤러리: ${REEL_STYLES[style]} · `:'')+STYLE_NOTES[style];};
+ $('[data-style]').addEventListener('change',showStyle);
  function syncMode(){
-  const tour=tourMode();$('[data-vertical-wrap]').hidden=!tour;$('[data-lead]').textContent=tour?'저장된 갤러리를 걸으며 안내하는 투어 영상을 만듭니다.':'저장된 갤러리로 30초 영상을 만듭니다.';
+  const tour=tourMode();$('[data-vertical-wrap]').hidden=!tour;$('[data-style-wrap]').hidden=tour;$('[data-lead]').textContent=tour?'저장된 갤러리를 걸으며 안내하는 투어 영상을 만듭니다.':'저장된 갤러리로 30초 영상을 만듭니다.';
   $('[data-max]').textContent=tour?`최대 ${maxWorks()}점 · 벽별로 묶어 선택 순서대로 촬영합니다.`:`최대 ${maxWorks()}점 · 선택 순서대로 촬영합니다.`;
   const size=$('[data-size]');size.options[0].textContent=landscape()?'1280 × 720 · 권장':'720 × 1280 · 권장';size.options[1].textContent=landscape()?'1920 × 1080 · 고화질':'1080 × 1920 · 고화질';
   if(selected.length>maxWorks()){for(const id of selected.slice(maxWorks())){const box=boxes.find(b=>b.value===id);if(box)box.checked=false;}selected=selected.slice(0,maxWorks());showOrder();}
@@ -243,7 +262,7 @@ export function openReelStudio({room,artworks,exhibition,settings}){
   setBusy(true);const plan=record?await encoderPlan(wide?long:short,wide?short:long,music?MIX:null):null;
   if(record&&!plan&&(!supported||!canvas.captureStream)){setBusy(false);status.textContent='이 브라우저는 영상 저장을 지원하지 않습니다. 최신 크롬이나 사파리에서 시도해주세요.';return;}
   canvas.width=wide?long:short;canvas.height=wide?short:long;
-  save();const text=fields(),film=$('[data-film]').checked,obstacles=objectObstacles(info.works.filter(work=>work.placement).map(work=>work.placement)),style=$('[data-style]').value,withMusic=!!music,onBeat=withMusic&&$('[data-beat]').checked,tour=tourMode();
+  save();const text=fields(),film=$('[data-film]').checked,obstacles=objectObstacles(info.works.filter(work=>work.placement).map(work=>work.placement)),style=chosenStyle(),withMusic=!!music,onBeat=withMusic&&$('[data-beat]').checked,tour=tourMode();
   const timeline=!tour&&onBeat?beatTimeline(music.bpm,music.phase,works.length):DEFAULT_TIMELINE,line=tour?tourTimeline(tourScenes(works),onBeat?{bpm:music.bpm,phase:music.phase}:null):null,length=tour?line.total:REEL_DURATION;
   const mime=record&&!plan?(withMusic?mimeType(true):supported):'',kind=plan?formatInfo('video/mp4'):mime?formatInfo(mime):format;
   let recorder,stream,chunks=[],started=0,frame=0,cancelled=false,player=null;progress.value=0;$('[data-preview-label]').textContent=record?'영상 촬영 중':'미리보기 재생 중';
@@ -253,8 +272,20 @@ export function openReelStudio({room,artworks,exhibition,settings}){
   const tourInfo={title:text.title,artist:settings.artistName||exhibition.artists||'',dates:text.dates,qr};progress.max=length;
   status.textContent=plan?'영상을 만들고 있습니다. 다른 탭을 봐도 계속 진행됩니다.':record?'영상 촬영 중입니다. 화면을 열어두세요.':`${Math.round(length)}초 미리보기 중입니다.`;
   // Paints the frame for `time` (seconds) into the canvas: camera, film look, captions.
+  const styled=!tour&&['beat','match','split'].includes(style),styleCtx=styleContext(seed,withMusic?music.bpm:null,obstacles),panels=splitPanels(canvas.width,canvas.height);
   const draw=time=>{
    if(tour){const {shot,view}=tourCamera(time,line,info.room,canvas.width/canvas.height);if(view){room.renderReelFrame(canvas,view);if(film)filmLook(canvas);}else{const ctx=canvas.getContext('2d');ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);}tourOverlay(canvas,shot,tourInfo);}
+   else if(styled){
+    const shot=reelShot(time,works,timeline),frame=styleFrame(style,time,shot,works,info.room,styleCtx);
+    if(frame.split){
+     const ctx=canvas.getContext('2d');ctx.fillStyle='#0e0e0e';ctx.fillRect(0,0,canvas.width,canvas.height);
+     for(const {view,panel} of frame.views)room.renderReelFrame(canvas,view,panels[panel]);
+     // Each shot opens with the panels wiping in from opposite sides.
+     const k=Math.min(1,(frame.reveal||0)/.45),open=1-Math.pow(1-k,3),{top,bottom}=panels;
+     if(open<1){ctx.fillRect(top.x+top.w*open,top.y,top.w*(1-open)+1,top.h);ctx.fillRect(bottom.x,bottom.y,bottom.w*(1-open),bottom.h);}
+     if(film)filmLook(canvas);splitOverlay(canvas,shot,time,works.length,text,panels.plate);
+    }else{room.renderReelFrame(canvas,frame.views[0].view);if(film)filmLook(canvas);overlay(canvas,captionWindow(style,shot),time,works.length,text);}
+   }
    else{const {shot,view}=reelCamera(time,works,info.room,style,timeline,obstacles);room.renderReelFrame(canvas,view);if(film)filmLook(canvas);overlay(canvas,shot,time,works.length,text);}
   };
   try{
@@ -289,7 +320,7 @@ export function openReelStudio({room,artworks,exhibition,settings}){
   }catch(error){if(recorder&&recorder.state!=='inactive')recorder.stop();status.textContent=error.message||'촬영을 완료하지 못했습니다.';}
   finally{abort=null;player?.stop();room.endReel();if(stream)stream.getTracks().forEach(track=>track.stop());setBusy(false);$('[data-preview-label]').textContent=cancelled?'촬영이 취소되었습니다.':shapeLabel();}
  }
- restore();syncMode();showOrder();$('[data-preview-label]').textContent='작품을 선택하고 미리보기를 시작하세요.';
+ restore();syncMode();showOrder();showStyle();$('[data-preview-label]').textContent='작품을 선택하고 미리보기를 시작하세요.';
  $('[data-preview]').onclick=()=>run(false);$('[data-record]').onclick=()=>run(true);$('[data-cancel]').onclick=()=>abort?.();dialog.showModal();
  try{const info=room.reelInfo(),shot=reelShot(2,[]);room.renderReelFrame(canvas,reelView(shot,info.room,'tour'));if($('[data-film]').checked)filmLook(canvas);overlay(canvas,shot,2,0,fields());}catch{}
 }

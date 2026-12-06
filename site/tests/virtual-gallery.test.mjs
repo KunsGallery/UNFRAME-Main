@@ -349,11 +349,17 @@ test('the title wall puts the artist (with the English name) on its own line abo
  assert.deepEqual(titleLines({title:'All I Want For Christmas Is Art',artistName:'강로사'}),{name:'강로사',title:'All I Want For Christmas Is Art'});
  assert.deepEqual(titleLines({title:'Resonance'}),{name:'',title:'Resonance'},'whole-exhibition galleries show the title alone');
 });
-test('visitors arrive facing the title wall, inside the walkable area',()=>{
- for(const room of Object.values(ROOMS)){
-  const {position:[x,z],yaw}=arrivalView(room),b=playerBounds(room);
+test('visitors arrive in the window corner with the title wall at the right edge of the screen',()=>{
+ for(const room of Object.values(ROOMS))for(const aspect of [16/9,4/3,9/19.5]){
+  const {position:[x,z],yaw}=arrivalView(room,aspect,50),b=playerBounds(room),spot=titleSpot(room);
   assert.ok(x>b.minX&&x<b.maxX&&z>b.minZ&&z<b.maxZ,room.id);
-  assert.ok(-Math.cos(yaw)<-.9&&-Math.sin(yaw)>0,'looking at the right-hand wall, turned towards the window end');
+  assert.ok(x>room.w/2-2.5&&z>room.d/2-2.5,'by the window line, against the left wall');
+  // Screen x (−1 left … 1 right) of the title wall's two ends, seen from the arrival point.
+  const fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=-fz,rz=fx,tan=Math.tan(Math.atan(Math.tan(25*Math.PI/180)*aspect));
+  const screen=px=>{const dx=px-x,dz=spot.z-z,ahead=dx*fx+dz*fz,side=dx*rx+dz*rz;assert.ok(ahead>0,'in front');return side/ahead/tan;};
+  const left=screen(spot.x-spot.width/2),right=screen(spot.x+spot.width/2);
+  assert.ok(Math.abs(right-.82)<1e-9,`${room.id} ${aspect}: right end at ${right}`);assert.ok(left<right&&(aspect<1||left>0),`${room.id} ${aspect}: left end at ${left}`);
+  assert.ok(fx<0&&fz<0,'looking diagonally into the room, away from the window');
  }
 });
 import {buttonAt} from '../js/virtual-details.js';
