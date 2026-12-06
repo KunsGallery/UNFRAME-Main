@@ -2,11 +2,13 @@ import {entryView,playerBounds} from './virtual-links.js';
 import {objectViewpoint} from './virtual-objects.js';
 import {escapeHTML as e} from './model.js';
 import {tourScenes,tourTimeline,tourCamera,tourOverlay,qrFor,TOUR_MAX_WORKS} from './tour-video.js';
-import {DEFAULT_TIMELINE,beatTimeline,waveformPeaks,loudestWindow,detectBeat,upTracks,decodeMusic,monoSamples} from './reel-music.js';
+import {DEFAULT_TIMELINE,beatTimeline,waveformPeaks,loudestWindow,detectBeat,normalizeGain,upTracks,decodeMusic,monoSamples} from './reel-music.js';
+import {objectObstacles} from './object-placement.js';
+import {encoderPlan,encodeReel} from './reel-encoder.js';
 
 // A 30 second 9:16 promotional reel recorded from the saved gallery. Staff-only, so the copy is
-// Korean like the admin. Shots: 0–5s intro, 5–26s the chosen works in order, 26–30s end card.
-export const REEL_DURATION=30,REEL_TRANSITION=1.4;
+// Korean like the admin. Shots: 0–5s intro, 5–26s the chosen works (up to five) in order, 26–30s end card.
+export const REEL_DURATION=30,REEL_TRANSITION=1.4,REEL_MAX_WORKS=5;
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
 const lerp=(a,b,k)=>a.map((value,i)=>value+(b[i]-value)*k);
@@ -48,11 +50,19 @@ export function reelView(shot,room,style){
 // caption: 0.21 × distance centres the work about 27% from the top with the 50° lens.
 const aimBelow=(centre,distance)=>[centre[0],centre[1]-distance*.21,centre[2]];
 // The camera walks from where the last shot ended instead of cutting to the next work.
-export function reelCamera(time,works,room,style,timeline=DEFAULT_TIMELINE){
+// `obstacles` ({x,z,r}, from objectObstacles) are floor works the walk between shots must go
+// around: a straight line from one wall to another can pass through a sculpture.
+export function reelCamera(time,works,room,style,timeline=DEFAULT_TIMELINE,obstacles=[]){
  const shot=reelShot(time,works,timeline),view=reelView(shot,room,style),into=time-shot.start,transition=timeline.transition??REEL_TRANSITION;
  if(shot.type==='intro'||into>=transition)return {shot,view};
  const previous=reelShot(Math.max(0,shot.start-1e-6),works,timeline),from=reelView({...previous,progress:1},room,style),k=ease(into/transition);
- return {shot,view:{position:lerp(from.position,view.position,k),target:lerp(from.target,view.target,k)}};
+ return {shot,view:{position:avoid(lerp(from.position,view.position,k),obstacles,playerBounds(room)),target:lerp(from.target,view.target,k)}};
+}
+// Pushes a camera point out of every obstacle circle, sideways from the obstacle's centre.
+export function avoid(position,obstacles,bounds){
+ let [x,y,z]=position;
+ for(const {x:ox,z:oz,r} of obstacles){const dx=x-ox,dz=z-oz,d=Math.hypot(dx,dz);if(d>=r)continue;const ux=d>1e-6?dx/d:1,uz=d>1e-6?dz/d:0;x=ox+ux*r;z=oz+uz*r;}
+ return [clamp(x,bounds.minX,bounds.maxX),y,clamp(z,bounds.minZ,bounds.maxZ)];
 }
 // Instagram covers the bottom ~20% (caption, account, audio) and the right edge (buttons), so
 // all text sits between 14% and 72% of the height and inside the left 85% of the width.
@@ -61,13 +71,51 @@ export const textAlpha=(time,start,end)=>clamp(Math.min((time-start-.15)/.5,(end
 export const formatInfo=mime=>({ext:mime.startsWith('video/mp4')?'mp4':'webm',instagram:mime.startsWith('video/mp4')});
 function mimeType(audio=false){return (audio?['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']:['video/mp4;codecs=avc1.42E01E','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm']).find(type=>MediaRecorder.isTypeSupported(type))||'';}
 const SERIF='"Noto Serif KR","EB Garamond",Georgia,serif',SANS='"Noto Sans KR",system-ui,sans-serif';
-function textLines(ctx,text,x,y,maxWidth,lineHeight,maxLines=3){
- const words=String(text||'').split(/\s+/).filter(Boolean);let line='',count=0;
- for(const word of words){const next=line?line+' '+word:word;if(ctx.measureText(next).width>maxWidth&&line){ctx.fillText(line,x,y+count*lineHeight);count++;line=word;if(count===maxLines)return count;}else line=next;}
- if(line&&count<maxLines){ctx.fillText(line,x,y+count*lineHeight);count++;}
- return count;
+// Breaks at spaces, and inside a word only when the word alone is wider than the line (long
+// Korean titles often have no spaces). Text past the last line ends in an ellipsis.
+export function wrapLines(text,maxWidth,measure,maxLines=3){
+ const lines=[];let line='';
+ const push=value=>{lines.push(value);return lines.length<maxLines;};
+ for(const word of String(text||'').split(/\s+/).filter(Boolean)){
+  const next=line?line+' '+word:word;
+  if(measure(next)<=maxWidth){line=next;continue;}
+  if(line){if(!push(line))return ellipsis(lines,word,maxWidth,measure);line='';}
+  let rest=word;
+  while(measure(rest)>maxWidth){let cut=1;while(cut<rest.length&&measure(rest.slice(0,cut+1))<=maxWidth)cut++;if(!push(rest.slice(0,cut)))return ellipsis(lines,rest.slice(cut),maxWidth,measure);rest=rest.slice(cut);}
+  line=rest;
+ }
+ if(line)lines.push(line);
+ return lines;
 }
-export function overlay(canvas,shot,time,total,{title,subtitle,dates}){
+function ellipsis(lines,more,maxWidth,measure){
+ if(!more)return lines;let last=lines.at(-1);
+ while(last&&measure(last+'…')>maxWidth)last=last.slice(0,-1).trimEnd();
+ lines[lines.length-1]=last+'…';return lines;
+}
+function textLines(ctx,text,x,y,maxWidth,lineHeight,maxLines=3){
+ const lines=wrapLines(text,maxWidth,value=>ctx.measureText(value).width,maxLines);
+ lines.forEach((line,i)=>ctx.fillText(line,x,y+i*lineHeight));
+ return lines.length;
+}
+// Year and medium under the artist, when the staff ask for them.
+export const workDetail=work=>[work.year,work.medium].map(value=>String(value||'').trim()).filter(Boolean).join(' · ');
+// A dark-museum finish: a soft vignette and fine film grain. The grain is one tile drawn at a
+// new offset each frame, cheap enough for 1080p.
+let grainTile=null;
+function grain(){
+ if(grainTile)return grainTile;grainTile=document.createElement('canvas');grainTile.width=grainTile.height=256;
+ const ctx=grainTile.getContext('2d'),image=ctx.createImageData(256,256);
+ for(let i=0;i<image.data.length;i+=4){const v=Math.random()*255;image.data[i]=image.data[i+1]=image.data[i+2]=v;image.data[i+3]=255;}
+ ctx.putImageData(image,0,0);return grainTile;
+}
+export function filmLook(canvas){
+ const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+ const v=ctx.createRadialGradient(w/2,h*.45,Math.min(w,h)*.35,w/2,h*.45,Math.hypot(w,h)*.6);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.42)');
+ ctx.fillStyle=v;ctx.fillRect(0,0,w,h);
+ ctx.save();ctx.globalAlpha=.05;ctx.globalCompositeOperation='overlay';const tile=grain(),scale=Math.max(1,w/720);
+ ctx.translate(-Math.random()*256*scale,-Math.random()*256*scale);ctx.scale(scale,scale);ctx.fillStyle=ctx.createPattern(tile,'repeat');ctx.fillRect(0,0,w/scale+256,h/scale+256);ctx.restore();
+}
+export function overlay(canvas,shot,time,total,{title,subtitle,dates,details=false}){
  const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height,s=w/720,box=textLayout(w,h);
  const shade=ctx.createLinearGradient(0,h*.36,0,h*.84);shade.addColorStop(0,'rgba(0,0,0,0)');shade.addColorStop(.45,'rgba(0,0,0,.5)');shade.addColorStop(1,'rgba(0,0,0,.28)');ctx.fillStyle=shade;ctx.fillRect(0,h*.36,w,h*.48);
  ctx.save();ctx.globalAlpha=textAlpha(time,shot.start,shot.end);ctx.fillStyle='#fff';ctx.textBaseline='top';
@@ -79,6 +127,7 @@ export function overlay(canvas,shot,time,total,{title,subtitle,dates}){
  ctx.font=`400 ${Math.round(23*s)}px ${SANS}`;ctx.fillStyle='rgba(255,255,255,.88)';
  const detail=shot.type==='art'?shot.work.artist:shot.type==='end'?dates:subtitle;
  y+=textLines(ctx,detail,box.left,y,box.maxWidth,32*s,2)*32*s;
+ if(shot.type==='art'&&details&&workDetail(shot.work)){y+=6*s;ctx.font=`400 ${Math.round(19*s)}px ${SANS}`;ctx.fillStyle='rgba(255,255,255,.72)';y+=textLines(ctx,workDetail(shot.work),box.left,y,box.maxWidth,27*s,2)*27*s;}
  if(shot.type==='end'){y+=22*s;ctx.font=`500 ${Math.round(22*s)}px ${SANS}`;ctx.fillStyle='#fff';ctx.fillText('@unframe.kr',box.left,y);y+=32*s;ctx.font=`400 ${Math.round(19*s)}px ${SANS}`;ctx.fillStyle='rgba(255,255,255,.8)';ctx.fillText('버추얼 갤러리는 프로필 링크에서',box.left,y);}
  ctx.restore();
 }
@@ -88,19 +137,34 @@ export function openReelStudio({room,artworks,exhibition,settings}){
  const date=exhibition.startDate&&exhibition.endDate?`${exhibition.startDate.replaceAll('-','.')} — ${exhibition.endDate.replaceAll('-','.')}`:'';
  const supported=window.MediaRecorder?mimeType():'',format=supported?formatInfo(supported):null;
  const formatNote=!supported?'이 브라우저는 영상 저장을 지원하지 않습니다. 최신 크롬이나 사파리에서 만들어주세요.':format.instagram?'MP4로 저장되어 인스타그램에 바로 올릴 수 있습니다.':'이 브라우저는 WebM으로만 저장합니다. 인스타그램에 올리려면 최신 크롬이나 사파리에서 만들거나 MP4로 변환해주세요.';
- dialog.innerHTML=`<div class="reel-shell"><header class="reel-head"><div><span>UNFRAME / VIRTUAL GALLERY</span><h2 id="reel-heading">전시 릴스 만들기</h2><p data-lead>저장된 갤러리로 30초 영상을 만듭니다.</p></div><button type="button" data-close aria-label="릴스 제작 닫기">닫기 ×</button></header><div class="reel-body"><div class="reel-preview"><canvas width="360" height="640" aria-label="릴스 미리보기"></canvas><p data-preview-label>작품을 선택하고 미리보기를 시작하세요.</p></div><div class="reel-settings"><label>영상 종류<select data-mode><option value="reel">릴스 · 30초 · 세로 (인스타그램)</option><option value="tour">투어 영상 · 약 50초 · 가로 (유튜브 · 홈페이지)</option></select></label><label class="reel-check" data-vertical-wrap hidden><input type="checkbox" data-vertical> 세로로 만들기</label><label>전시 제목<input data-title maxlength="100" value="${e(exhibition.title||settings.title||'')}"></label><label>소개 문구 <small>선택</small><input data-subtitle maxlength="100" value="${e(settings.artistName||'')}"></label><label>전시 기간 <small>선택</small><input data-dates maxlength="100" value="${e(date)}"></label><label>촬영 스타일<select data-style><option value="tour">공간 투어</option><option value="detail">작품 집중</option></select></label><fieldset class="reel-music"><legend>음악 <small>선택</small></legend><select data-music aria-label="음악"><option value="">음악 없음</option><optgroup label="UP 곡 · 언프레임 발행" data-up></optgroup><option value="file">내 음악 파일 올리기…</option></select><input type="file" data-music-file accept="audio/*" hidden><canvas data-wave width="640" height="72" hidden aria-label="음악 파형 · 눌러서 시작점 바꾸기"></canvas><label class="reel-check"><input type="checkbox" data-beat checked> 박자에 맞춰 장면 바꾸기</label><p data-music-info>시중 음원은 인스타그램에서 음소거될 수 있습니다. UP 곡이나 사용 허락을 받은 곡을 쓰세요.</p></fieldset><fieldset><legend>영상에 담을 작품</legend><p data-max>최대 3점 · 선택 순서대로 촬영합니다.</p><div data-works>${artworks.map((art,i)=>`<label class="reel-work"><input type="checkbox" value="${e(art.id)}" ${i<3?'checked':''}><span>${e(art.title||'제목 없음')}<small>${e(art.artist||'')}</small></span></label>`).join('')}</div><p data-order></p></fieldset><label>영상 크기<select data-size><option value="720">720 × 1280 · 권장</option><option value="1080">1080 × 1920 · 고화질</option></select></label><p class="reel-note">${formatNote} 음악을 고르지 않으면 소리 없이 저장됩니다(인스타그램에서 추가할 수 있습니다). 촬영 중에는 이 화면을 열어두세요. 다크 뮤지엄 조명 갤러리에서 찍으면 더 고급스럽게 나옵니다.</p><div class="reel-actions"><button type="button" data-preview>미리보기</button><button type="button" data-record ${supported?'':'disabled'}>영상 만들기</button><button type="button" data-cancel hidden>취소</button><a data-download hidden>영상 다운로드</a></div><progress data-progress max="30" value="0" aria-label="촬영 진행률"></progress><p class="reel-status" role="status" aria-live="polite" data-status></p><video data-video controls playsinline hidden></video></div></div></div>`;
+ const LIVE_NOTE=' 이 브라우저는 화면을 재생하며 촬영하므로 촬영 중에는 이 화면을 열어두세요.';
+ dialog.innerHTML=`<div class="reel-shell"><header class="reel-head"><div><span>UNFRAME / VIRTUAL GALLERY</span><h2 id="reel-heading">전시 릴스 만들기</h2><p data-lead>저장된 갤러리로 30초 영상을 만듭니다.</p></div><button type="button" data-close aria-label="릴스 제작 닫기">닫기 ×</button></header><div class="reel-body"><div class="reel-preview"><canvas width="360" height="640" aria-label="릴스 미리보기"></canvas><p data-preview-label>작품을 선택하고 미리보기를 시작하세요.</p></div><div class="reel-settings"><label>영상 종류<select data-mode><option value="reel">릴스 · 30초 · 세로 (인스타그램)</option><option value="tour">투어 영상 · 약 50초 · 가로 (유튜브 · 홈페이지)</option></select></label><label class="reel-check" data-vertical-wrap hidden><input type="checkbox" data-vertical> 세로로 만들기</label><label>전시 제목<input data-title maxlength="100" value="${e(exhibition.title||settings.title||'')}"></label><label>소개 문구 <small>선택</small><input data-subtitle maxlength="100" value="${e(settings.artistName||'')}"></label><label>전시 기간 <small>선택</small><input data-dates maxlength="100" value="${e(date)}"></label><label>촬영 스타일<select data-style><option value="tour">공간 투어</option><option value="detail">작품 집중</option></select></label><label class="reel-check"><input type="checkbox" data-details> 작품 연도·재료 표시</label><label class="reel-check"><input type="checkbox" data-film checked> 필름 톤 (비네팅 · 그레인)</label><fieldset class="reel-music"><legend>음악 <small>선택</small></legend><select data-music aria-label="음악"><option value="">음악 없음</option><optgroup label="UP 곡 · 언프레임 발행" data-up></optgroup><option value="file">내 음악 파일 올리기…</option></select><input type="file" data-music-file accept="audio/*" hidden><canvas data-wave width="640" height="72" hidden aria-label="음악 파형 · 눌러서 시작점 바꾸기"></canvas><label class="reel-check"><input type="checkbox" data-beat checked> 박자에 맞춰 장면 바꾸기</label><p data-music-info>시중 음원은 인스타그램에서 음소거될 수 있습니다. UP 곡이나 사용 허락을 받은 곡을 쓰세요.</p></fieldset><fieldset><legend>영상에 담을 작품</legend><p data-max>최대 ${REEL_MAX_WORKS}점 · 선택 순서대로 촬영합니다.</p><div data-works>${artworks.map((art,i)=>`<label class="reel-work"><input type="checkbox" value="${e(art.id)}" ${i<3?'checked':''}><span>${e(art.title||'제목 없음')}<small>${e(art.artist||'')}</small></span></label>`).join('')}</div><ol class="reel-order" data-order aria-label="촬영 순서"></ol></fieldset><label>영상 크기<select data-size><option value="720">720 × 1280 · 권장</option><option value="1080">1080 × 1920 · 고화질</option></select></label><p class="reel-note"><span data-format-note>${formatNote}${supported?LIVE_NOTE:''}</span> 음악을 고르지 않으면 소리 없이 저장됩니다(인스타그램에서 추가할 수 있습니다). 다크 뮤지엄 조명 갤러리에서 찍으면 더 고급스럽게 나옵니다.</p><div class="reel-actions"><button type="button" data-preview>미리보기</button><button type="button" data-record ${supported||window.VideoEncoder?'':'disabled'}>영상 만들기</button><button type="button" data-cancel hidden>취소</button><a data-download hidden>영상 다운로드</a></div><progress data-progress max="30" value="0" aria-label="촬영 진행률"></progress><p class="reel-status" role="status" aria-live="polite" data-status></p><video data-video controls playsinline hidden></video></div></div></div>`;
  document.body.append(dialog);const $=q=>dialog.querySelector(q),canvas=$('canvas'),status=$('[data-status]'),progress=$('progress'),boxes=[...dialog.querySelectorAll('[data-works] input')];
  let selected=boxes.filter(x=>x.checked).map(x=>x.value),busy=false,abort=null,url='';
- const showOrder=()=>{$('[data-order]').textContent=selected.length?'촬영 순서: '+selected.map(id=>artworks.find(art=>art.id===id)?.title||'제목 없음').join(' → '):'선택한 작품이 없습니다.';};showOrder();
- boxes.forEach(box=>box.addEventListener('change',()=>{if(box.checked){if(selected.length>=maxWorks()){box.checked=false;status.textContent=`작품은 최대 ${maxWorks()}점까지 선택할 수 있습니다.`;return;}selected.push(box.value);}else selected=selected.filter(id=>id!==box.value);showOrder();status.textContent=selected.length?`선택한 작품 ${selected.length}점`: '작품을 한 점 이상 선택해주세요.';}));
+ const titleOf=id=>artworks.find(art=>art.id===id)?.title||'제목 없음';
+ const showOrder=()=>{
+  const list=$('[data-order]');
+  list.innerHTML=selected.length?selected.map((id,i)=>`<li><span>${i+1}. ${e(titleOf(id))}</span><button type="button" data-move="-1" data-index="${i}" aria-label="${e(titleOf(id))} 앞으로" ${i?'':'disabled'}>↑</button><button type="button" data-move="1" data-index="${i}" aria-label="${e(titleOf(id))} 뒤로" ${i<selected.length-1?'':'disabled'}>↓</button></li>`).join(''):'<li class="reel-order-empty">선택한 작품이 없습니다.</li>';
+ };
+ $('[data-order]').onclick=event=>{
+  const button=event.target.closest('[data-move]');if(!button||busy)return;
+  const i=Number(button.dataset.index),j=i+Number(button.dataset.move);if(j<0||j>=selected.length)return;
+  [selected[i],selected[j]]=[selected[j],selected[i]];showOrder();save();
+  const again=$(`[data-order] [data-index="${j}"][data-move="${button.dataset.move}"]`)||$(`[data-order] [data-index="${j}"]`);again?.focus();
+  status.textContent=`촬영 순서: ${selected.map(titleOf).join(' → ')}`;
+ };
+ boxes.forEach(box=>box.addEventListener('change',()=>{if(box.checked){if(selected.length>=maxWorks()){box.checked=false;status.textContent=`작품은 최대 ${maxWorks()}점까지 선택할 수 있습니다.`;return;}selected.push(box.value);}else selected=selected.filter(id=>id!==box.value);showOrder();save();status.textContent=selected.length?`선택한 작품 ${selected.length}점`: '작품을 한 점 이상 선택해주세요.';}));
  // Runs once, from the close button directly or from the dialog's close event (Esc).
  let cleaned=false;const cleanup=()=>{if(cleaned)return;cleaned=true;if(abort)abort();room.endReel?.();audio?.close?.();if(url)URL.revokeObjectURL(url);dialog.remove();};
  $('[data-close]').onclick=()=>{if(busy)return;dialog.close();cleanup();};dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});dialog.addEventListener('close',cleanup);
- function setBusy(value){busy=value;dialog.querySelectorAll('input, select, [data-preview], [data-record], [data-close]').forEach(el=>el.disabled=value||(el.matches('[data-record]')&&!supported));$('[data-cancel]').hidden=!value;}
- const fields=()=>({title:$('[data-title]').value,subtitle:$('[data-subtitle]').value,dates:$('[data-dates]').value});
+ // Frame-by-frame MP4 (reel-encoder.js) when this browser has an H.264 encoder; otherwise MediaRecorder.
+ let canEncode=false;
+ encoderPlan(720,1280,null).then(plan=>{canEncode=!!plan;if(plan){$('[data-format-note]').textContent='한 프레임씩 그려 MP4로 저장합니다. 컴퓨터가 느려도 끊기지 않고, 인스타그램에 바로 올릴 수 있습니다.';}if(!busy)$('[data-record]').disabled=!(supported||canEncode);});
+ function setBusy(value){busy=value;dialog.querySelectorAll('input, select, [data-preview], [data-record], [data-close], [data-order] button').forEach(el=>el.disabled=value||(el.matches('[data-record]')&&!(supported||canEncode)));$('[data-cancel]').hidden=!value;if(!value)showOrder();}
+ const fields=()=>({title:$('[data-title]').value,subtitle:$('[data-subtitle]').value,dates:$('[data-dates]').value,details:$('[data-details]').checked});
  // ---- 영상 종류: 릴스(30초 세로) / 투어 영상(약 50초 가로) ----
  const tourMode=()=>$('[data-mode]').value==='tour',landscape=()=>tourMode()&&!$('[data-vertical]').checked;
- function maxWorks(){return tourMode()?TOUR_MAX_WORKS:3;}
+ function maxWorks(){return tourMode()?TOUR_MAX_WORKS:REEL_MAX_WORKS;}
  function videoLength(){return tourMode()?tourTimeline(tourScenes(selected.map(id=>{const art=artworks.find(work=>work.id===id)||{};return {id,kind:art.kind||'flat',wall:art.wall};}))).total:REEL_DURATION;}
  function syncMode(){
   const tour=tourMode();$('[data-vertical-wrap]').hidden=!tour;$('[data-lead]').textContent=tour?'저장된 갤러리를 걸으며 안내하는 투어 영상을 만듭니다.':'저장된 갤러리로 30초 영상을 만듭니다.';
@@ -109,8 +173,20 @@ export function openReelStudio({room,artworks,exhibition,settings}){
   if(selected.length>maxWorks()){for(const id of selected.slice(maxWorks())){const box=boxes.find(b=>b.value===id);if(box)box.checked=false;}selected=selected.slice(0,maxWorks());showOrder();}
   canvas.style.aspectRatio=landscape()?'16/9':'9/16';canvas.style.width=landscape()?'100%':'';
   $('[data-progress]').max=videoLength();if(music)analyse(music.start);
+  $('[data-preview-label]').textContent=shapeLabel();
  }
- $('[data-mode]').onchange=syncMode;$('[data-vertical]').onchange=syncMode;
+ const shapeLabel=()=>`${Math.round(videoLength())}초 · ${landscape()?'16:9':'9:16'}`;
+ // ---- 설정 기억: 전시별로 이 브라우저에 저장 (음악은 파일이라 저장하지 않음) ----
+ const storeKey=`unframe-reel:${exhibition.id||exhibition.title||settings.title||'gallery'}`;
+ const SAVED={mode:'value',vertical:'checked',title:'value',subtitle:'value',dates:'value',style:'value',size:'value',beat:'checked',details:'checked',film:'checked'};
+ function save(){try{const data={selected};for(const [key,prop] of Object.entries(SAVED))data[key]=$(`[data-${key}]`)[prop];localStorage.setItem(storeKey,JSON.stringify(data));}catch{}}
+ function restore(){
+  let data;try{data=JSON.parse(localStorage.getItem(storeKey)||'null');}catch{}if(!data)return;
+  for(const [key,prop] of Object.entries(SAVED)){const el=$(`[data-${key}]`);if(el&&key in data&&(prop!=='value'||el.tagName!=='SELECT'||[...el.options].some(o=>o.value===data[key])))el[prop]=data[key];}
+  if(Array.isArray(data.selected)){selected=data.selected.filter(id=>boxes.some(box=>box.value===id));boxes.forEach(box=>box.checked=selected.includes(box.value));}
+ }
+ $('[data-mode]').onchange=()=>{syncMode();save();};$('[data-vertical]').onchange=()=>{syncMode();save();};
+ dialog.querySelectorAll('[data-title], [data-subtitle], [data-dates], [data-style], [data-size], [data-beat], [data-details], [data-film]').forEach(el=>el.addEventListener('change',save));
  // ---- 음악: UP 곡 또는 올린 파일, 30초 구간, 박자 ----
  let audio=null,music=null,musicChoice='';
  const audioContext=()=>audio??=new (window.AudioContext||window.webkitAudioContext)();
@@ -124,7 +200,7 @@ export function openReelStudio({room,artworks,exhibition,settings}){
  function analyse(start){
   music.start=clamp(start,0,Math.max(0,music.duration-videoLength()));
   const beat=detectBeat(music.samples,music.rate,music.start,Math.min(videoLength(),music.duration-music.start));
-  music.bpm=beat.bpm;music.phase=beat.phase-music.start;
+  music.bpm=beat.bpm;music.phase=beat.phase-music.start;music.gain=normalizeGain(music.samples,music.rate,music.start,Math.min(videoLength(),music.duration-music.start));
   $('[data-music-info]').textContent=`${music.name} · ${Math.round(music.bpm)} BPM · ${clock(music.start)}부터 ${Math.round(videoLength())}초 · 파형을 눌러 시작점을 바꿀 수 있습니다.`;drawWave();
  }
  async function loadMusic(source,name,fallback){
@@ -147,29 +223,49 @@ export function openReelStudio({room,artworks,exhibition,settings}){
  $('[data-music-file]').onchange=event=>{const file=event.target.files[0];if(file)loadMusic(file,file.name.replace(/\.[^.]+$/,''));else $('[data-music]').value=musicChoice;event.target.value='';};
  $('[data-wave]').onclick=event=>{if(!music||busy)return;const box=event.currentTarget.getBoundingClientRect();analyse((event.clientX-box.left)/box.width*music.duration-2);};
  // Plays the chosen window with a short fade in and a 2 second fade out; also feeds the recording.
- function playMusic(destination,length){
-  const context=audioContext(),source=context.createBufferSource(),gain=context.createGain(),at=context.currentTime+.08;
-  source.buffer=music.buffer;source.loop=music.duration<length;source.connect(gain);gain.connect(context.destination);if(destination)gain.connect(destination);
-  gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(1,at+.3);gain.gain.setValueAtTime(1,at+length-2);gain.gain.linearRampToValueAtTime(0,at+length);
-  source.start(at,music.start);return {at,stop:()=>{try{source.stop();}catch{}source.disconnect();gain.disconnect();}};
+ // The level is evened out (normalizeGain) and a limiter catches any peak the gain lifts too far.
+ function musicGraph(context,outputs,length,at){
+  const source=context.createBufferSource(),gain=context.createGain(),limiter=context.createDynamicsCompressor(),level=music.gain??1;
+  limiter.threshold.value=-2;limiter.knee.value=0;limiter.ratio.value=20;limiter.attack.value=.003;limiter.release.value=.1;
+  source.buffer=music.buffer;source.loop=music.duration<length;source.connect(gain);gain.connect(limiter);for(const output of outputs)limiter.connect(output);
+  gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(level,at+.3);gain.gain.setValueAtTime(level,at+length-2);gain.gain.linearRampToValueAtTime(0,at+length);
+  source.start(at,music.start);return {at,stop:()=>{try{source.stop();}catch{}source.disconnect();gain.disconnect();limiter.disconnect();}};
  }
+ function playMusic(destination,length){const context=audioContext();return musicGraph(context,destination?[context.destination,destination]:[context.destination],length,context.currentTime+.08);}
+ // The same mix rendered ahead of time for the frame-by-frame encoder (48 kHz stereo).
+ const MIX={sampleRate:48000,numberOfChannels:2};
+ function renderMusic(length){const context=new OfflineAudioContext(MIX.numberOfChannels,Math.ceil(length*MIX.sampleRate),MIX.sampleRate);musicGraph(context,[context.destination],length,0);return context.startRendering();}
  async function run(record){
   if(busy)return;const info=room.reelInfo(),works=selected.map(id=>info.works.find(work=>work.id===id)).filter(Boolean);
   if(!works.length){status.textContent='작품을 한 점 이상 선택해주세요.';return;}
   const unavailable=works.filter(work=>info.assets[work.id]!=='ready');if(unavailable.length){status.textContent=`작품을 불러오지 못했거나 아직 로딩 중입니다: ${unavailable.map(work=>work.title).join(', ')}. 잠시 후 다시 시도하거나 작품을 확인해주세요.`;return;}
-  if(record&&(!supported||!canvas.captureStream)){status.textContent='이 브라우저는 영상 저장을 지원하지 않습니다. 최신 크롬이나 사파리에서 시도해주세요.';return;}
-  const short=record?Number($('[data-size]').value):360,long=Math.round(short*16/9),wide=landscape(),width=short;canvas.width=wide?long:short;canvas.height=wide?short:long;
-  const text=fields(),style=$('[data-style]').value,withMusic=!!music,onBeat=withMusic&&$('[data-beat]').checked,tour=tourMode();
+  const short=record?Number($('[data-size]').value):360,long=Math.round(short*16/9),wide=landscape(),width=short;
+  setBusy(true);const plan=record?await encoderPlan(wide?long:short,wide?short:long,music?MIX:null):null;
+  if(record&&!plan&&(!supported||!canvas.captureStream)){setBusy(false);status.textContent='이 브라우저는 영상 저장을 지원하지 않습니다. 최신 크롬이나 사파리에서 시도해주세요.';return;}
+  canvas.width=wide?long:short;canvas.height=wide?short:long;
+  save();const text=fields(),film=$('[data-film]').checked,obstacles=objectObstacles(info.works.filter(work=>work.placement).map(work=>work.placement)),style=$('[data-style]').value,withMusic=!!music,onBeat=withMusic&&$('[data-beat]').checked,tour=tourMode();
   const timeline=!tour&&onBeat?beatTimeline(music.bpm,music.phase,works.length):DEFAULT_TIMELINE,line=tour?tourTimeline(tourScenes(works),onBeat?{bpm:music.bpm,phase:music.phase}:null):null,length=tour?line.total:REEL_DURATION;
-  const mime=record?(withMusic?mimeType(true):supported):'',kind=mime?formatInfo(mime):format;
-  let recorder,stream,chunks=[],started=0,frame=0,cancelled=false,player=null;setBusy(true);progress.value=0;$('[data-preview-label]').textContent=record?'영상 촬영 중':'미리보기 재생 중';
+  const mime=record&&!plan?(withMusic?mimeType(true):supported):'',kind=plan?formatInfo('video/mp4'):mime?formatInfo(mime):format;
+  let recorder,stream,chunks=[],started=0,frame=0,cancelled=false,player=null;progress.value=0;$('[data-preview-label]').textContent=record?'영상 촬영 중':'미리보기 재생 중';
   status.textContent='글꼴을 준비하고 있습니다…';
   await Promise.all([document.fonts.load(`600 44px ${SERIF}`),document.fonts.load(`400 23px ${SANS}`),document.fonts.load(`500 17px ${SANS}`)]).catch(()=>{});
   let qr=null;if(tour){status.textContent='QR 코드를 만들고 있습니다…';qr=await qrFor(location.origin+location.pathname).catch(()=>null);}
   const tourInfo={title:text.title,artist:settings.artistName||exhibition.artists||'',dates:text.dates,qr};progress.max=length;
-  status.textContent=record?'영상 촬영 중입니다. 화면을 열어두세요.':`${Math.round(length)}초 미리보기 중입니다.`;
+  status.textContent=plan?'영상을 만들고 있습니다. 다른 탭을 봐도 계속 진행됩니다.':record?'영상 촬영 중입니다. 화면을 열어두세요.':`${Math.round(length)}초 미리보기 중입니다.`;
+  // Paints the frame for `time` (seconds) into the canvas: camera, film look, captions.
+  const draw=time=>{
+   if(tour){const {shot,view}=tourCamera(time,line,info.room,canvas.width/canvas.height);if(view){room.renderReelFrame(canvas,view);if(film)filmLook(canvas);}else{const ctx=canvas.getContext('2d');ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);}tourOverlay(canvas,shot,tourInfo);}
+   else{const {shot,view}=reelCamera(time,works,info.room,style,timeline,obstacles);room.renderReelFrame(canvas,view);if(film)filmLook(canvas);overlay(canvas,shot,time,works.length,text);}
+  };
   try{
    room.beginReel(canvas.width,canvas.height);
+   if(plan){
+    abort=()=>{cancelled=true;};
+    let soundtrack=null;if(withMusic){status.textContent='음악을 영상 길이에 맞춰 섞고 있습니다…';soundtrack=await renderMusic(length);}
+    status.textContent='영상을 만들고 있습니다. 다른 탭을 봐도 계속 진행됩니다.';
+    const blob=await encodeReel({plan,canvas,length,draw,audioBuffer:soundtrack,isCancelled:()=>cancelled,onProgress:time=>{progress.value=time;}});
+    finish(blob);return;
+   }
    const destination=withMusic&&record?audioContext().createMediaStreamDestination():null;
    if(withMusic)await audioContext().resume();
    if(record){stream=new MediaStream([...canvas.captureStream(30).getVideoTracks(),...(destination?destination.stream.getAudioTracks():[])]);recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:width===1080?8000000:4500000,...(withMusic?{audioBitsPerSecond:192000}:{})});recorder.ondataavailable=event=>{if(event.data.size)chunks.push(event.data);};recorder.start();}
@@ -178,20 +274,22 @@ export function openReelStudio({room,artworks,exhibition,settings}){
    await new Promise((resolve,reject)=>{
     abort=()=>{cancelled=true;cancelAnimationFrame(frame);reject(new Error('취소했습니다.'));};
     const tick=now=>{try{if(document.hidden)throw new Error('화면이 숨겨져 촬영을 중단했습니다. 이 화면을 열어둔 채 다시 시도해주세요.');if(!started)started=now;const time=Math.min(length,player?Math.max(0,audio.currentTime-player.at):(now-started)/1000);
-     if(tour){const {shot,view}=tourCamera(time,line,info.room,canvas.width/canvas.height);if(view)room.renderReelFrame(canvas,view);else{const ctx=canvas.getContext('2d');ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);}tourOverlay(canvas,shot,tourInfo);}
-     else{const {shot,view}=reelCamera(time,works,info.room,style,timeline);room.renderReelFrame(canvas,view);overlay(canvas,shot,time,works.length,text);}
+     draw(time);
      progress.value=time;if(time>=length)resolve();else frame=requestAnimationFrame(tick);}catch(error){reject(error);}};frame=requestAnimationFrame(tick);
    });
    if(record){
-    const blob=await new Promise((resolve,reject)=>{recorder.onstop=()=>resolve(new Blob(chunks,{type:mime}));recorder.onerror=()=>reject(new Error('영상 저장에 실패했습니다.'));recorder.stop();});
+    finish(await new Promise((resolve,reject)=>{recorder.onstop=()=>resolve(new Blob(chunks,{type:mime}));recorder.onerror=()=>reject(new Error('영상 저장에 실패했습니다.'));recorder.stop();}));
+   }else status.textContent='미리보기가 끝났습니다. 설정을 바꾸거나 영상을 만들어보세요.';
+   function finish(blob){
     if(!blob.size)throw new Error('영상이 비어 있습니다. 다시 시도해주세요.');
     if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(blob);const video=$('[data-video]'),download=$('[data-download]'),name=(text.title||'reel').replace(/[\\/:*?"<>|\s]+/g,'_').slice(0,60)+(tour?'_tour':'');
     video.src=url;video.hidden=false;download.href=url;download.download=`UNFRAME_${name}.${kind.ext}`;download.textContent=kind.instagram?'영상 다운로드 (MP4)':'영상 다운로드 (WebM · 인스타그램용은 MP4 변환 필요)';download.hidden=false;
     status.textContent=kind.instagram?'영상이 완성되었습니다. 재생해 확인한 뒤 다운로드하세요.':'영상이 완성되었습니다. 이 브라우저는 WebM으로 저장하므로 인스타그램에 올리기 전에 MP4로 변환해주세요.';
-   }else status.textContent='미리보기가 끝났습니다. 설정을 바꾸거나 영상을 만들어보세요.';
+   }
   }catch(error){if(recorder&&recorder.state!=='inactive')recorder.stop();status.textContent=error.message||'촬영을 완료하지 못했습니다.';}
-  finally{abort=null;player?.stop();room.endReel();if(stream)stream.getTracks().forEach(track=>track.stop());setBusy(false);$('[data-preview-label]').textContent=cancelled?'촬영이 취소되었습니다.':'30초 · 9:16';}
+  finally{abort=null;player?.stop();room.endReel();if(stream)stream.getTracks().forEach(track=>track.stop());setBusy(false);$('[data-preview-label]').textContent=cancelled?'촬영이 취소되었습니다.':shapeLabel();}
  }
+ restore();syncMode();showOrder();$('[data-preview-label]').textContent='작품을 선택하고 미리보기를 시작하세요.';
  $('[data-preview]').onclick=()=>run(false);$('[data-record]').onclick=()=>run(true);$('[data-cancel]').onclick=()=>abort?.();dialog.showModal();
- try{const info=room.reelInfo(),shot=reelShot(2,[]);room.renderReelFrame(canvas,reelView(shot,info.room,'tour'));overlay(canvas,shot,2,0,fields());}catch{}
+ try{const info=room.reelInfo(),shot=reelShot(2,[]);room.renderReelFrame(canvas,reelView(shot,info.room,'tour'));if($('[data-film]').checked)filmLook(canvas);overlay(canvas,shot,2,0,fields());}catch{}
 }

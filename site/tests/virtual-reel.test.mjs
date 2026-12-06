@@ -43,3 +43,36 @@ test('MP4 is ready for Instagram; WebM needs converting',()=>{
  assert.deepEqual(formatInfo('video/mp4;codecs=avc1.42E01E'),{ext:'mp4',instagram:true});
  assert.deepEqual(formatInfo('video/webm;codecs=vp9'),{ext:'webm',instagram:false});
 });
+import {avoid,wrapLines,workDetail,REEL_MAX_WORKS} from '../js/virtual-reel.js';
+import {beatTimeline,normalizeGain,TARGET_RMS} from '../js/reel-music.js';
+import {objectObstacles} from '../js/object-placement.js';
+test('the walk between shots goes around floor works instead of through them',()=>{
+ const room=ROOMS.large,obstacle={x:0,z:0,r:1.5},works=[{id:'a',wall:'left',position:[0,2,room.d/2-.05],size:[1,1]},{id:'b',wall:'right',position:[0,2,-room.d/2+.05],size:[1,1]}];
+ const start=5+21/2;
+ for(let t=start;t<start+REEL_TRANSITION;t+=.05){const p=reelCamera(t,works,room,'tour',undefined,[obstacle]).view.position;assert.ok(Math.hypot(p[0],p[2])>=obstacle.r-1e-9,`inside at ${t}: ${p}`);}
+ assert.deepEqual(avoid([5,1.6,5],[obstacle],{minX:-9,maxX:9,minZ:-9,maxZ:9}),[5,1.6,5],'points outside are left alone');
+ const [placement]=placeObjects([{...emptyArtwork(),id:'o',kind:'object',widthCm:60,heightCm:120,depthCm:40,spot:'corner-front-left',yaw:0,plinth:'low',copies:1,model:{path:'x.glb',name:'x'}}],'large');
+ assert.ok(objectObstacles([placement])[0].r>0);
+});
+test('long titles wrap inside the line and end in an ellipsis',()=>{
+ const measure=text=>text.length*10;
+ assert.deepEqual(wrapLines('하나 둘 셋',60,measure),['하나 둘 셋']);
+ assert.deepEqual(wrapLines('띄어쓰기가전혀없는아주긴작품제목입니다',50,measure,2),['띄어쓰기가','전혀없는…']);
+ for(const line of wrapLines('a '.repeat(40)+'끝없이이어지는제목',80,measure,3))assert.ok(measure(line)<=80,line);
+ assert.deepEqual(wrapLines('',80,measure),[]);
+});
+test('year and medium line skips what is missing',()=>{
+ assert.equal(workDetail({year:'2024',medium:'캔버스에 유채'}),'2024 · 캔버스에 유채');
+ assert.equal(workDetail({year:'',medium:' 종이에 먹 '}),'종이에 먹');assert.equal(workDetail({}),'');
+});
+test('a reel holds up to five works and the beat timeline still fits',()=>{
+ assert.equal(REEL_MAX_WORKS,5);
+ for(const bpm of [60,90,120,174]){const line=beatTimeline(bpm,0,5);assert.equal(line.artEnds.length,5);assert.ok(line.endStart<=29);line.artEnds.forEach((t,i)=>assert.ok(t>(i?line.artEnds[i-1]:line.introEnd),`${bpm}: ${line.artEnds}`));}
+ const works=['a','b','c','d','e'].map(id=>({id}));assert.equal(reelShot(25.9,works).work.id,'e');
+});
+test('music gain evens out quiet and loud songs without clipping',()=>{
+ const rate=1000,tone=amp=>Float32Array.from({length:rate*30},(_,i)=>Math.sin(i/3)*amp);
+ const quiet=normalizeGain(tone(.1),rate,0,30),loud=normalizeGain(tone(.9),rate,0,30);
+ assert.ok(quiet>1&&loud<1);assert.ok(Math.abs(.1/Math.SQRT2*quiet-TARGET_RMS)<.01);assert.ok(.9*loud<=.89+1e-9||loud===.25);
+ assert.equal(normalizeGain(new Float32Array(rate*30),rate),1,'silence stays at 1');
+});

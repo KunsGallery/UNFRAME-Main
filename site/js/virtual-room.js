@@ -1661,7 +1661,7 @@ export function mountRoom(settings,works,{onDocument:openDocument}={}){
  };
  const captureEntry=()=>captureView(entryView(roomOf(gallerySettings)));
  const captureWall=wall=>{if(!['left','right'].includes(wall))throw new Error('Invalid wall');return captureView(wallViewpoint(wall,roomOf(gallerySettings)));};
- const reelInfo=()=>({works:artworksData.map(art=>({id:art.id,title:art.title,artist:art.artist,wall:art.wall,kind:art.kind,position:art.position,size:art.size,placement:art.placement})),room:roomOf(gallerySettings),assets:Object.fromEntries(reelAssets)});
+ const reelInfo=()=>({works:artworksData.map(art=>({id:art.id,title:art.title,artist:art.artist,year:art.year,medium:art.medium,wall:art.wall,kind:art.kind,position:art.position,size:art.size,placement:art.placement})),room:roomOf(gallerySettings),assets:Object.fromEntries(reelAssets)});
  // Reels resize the renderer once to the video size for the whole take (resizing per frame stalls
  // the GPU and drops frames), render only the reel camera, then restore the room view.
  let reel=null;

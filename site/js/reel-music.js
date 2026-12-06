@@ -47,6 +47,15 @@ export function beatTimeline(bpm,phase,count){
  const artEnds=Array.from({length:count},(_,i)=>i===count-1?endStart:introEnd+Math.max(i+1,Math.round(bars*(i+1)/count))*bar);
  return {introEnd,endStart,artEnds,transition:Math.min(1.4,beat*2),bpm};
 }
+// Gain that brings the chosen window to about -16 dBFS RMS, so quiet and loud songs end up at a
+// similar level, without pushing the loudest sample past -1 dBFS. Silence keeps gain 1.
+export const TARGET_RMS=.158;
+export function normalizeGain(data,rate,start=0,length=REEL){
+ const from=Math.max(0,Math.floor(start*rate)),to=Math.min(data.length,Math.floor((start+length)*rate));
+ let sum=0,peak=0;for(let i=from;i<to;i++){const v=data[i];sum+=v*v;const a=Math.abs(v);if(a>peak)peak=a;}
+ const rms=Math.sqrt(sum/Math.max(1,to-from));if(rms<1e-4||peak<1e-4)return 1;
+ return clamp(Math.min(TARGET_RMS/rms,.89/peak),.25,4);
+}
 // archive.org keeps a VBR MP3 beside each WAV/FLAC; it is about a tenth of the size.
 export const mp3Url=url=>/archive\.org\//.test(url)?url.replace(/\.(wav|flac)$/i,'.mp3'):url;
 export async function upTracks(){
