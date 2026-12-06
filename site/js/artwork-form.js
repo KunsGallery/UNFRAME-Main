@@ -15,8 +15,10 @@ export function bindShapeControls(form){
   width.querySelector('span').firstChild.textContent=shape==='circle'?'지름 (cm) ':'가로 (cm) ';
   if(shape==='free')form.elements.frame.value='none';
   if(shape==='circle'&&!['canvas','none'].includes(form.elements.frame.value))form.elements.frame.value='canvas';
-  for(const option of form.elements.frame.options)option.disabled=shape==='free'?option.value!=='none':shape==='circle'?!['canvas','none'].includes(option.value):false;
-  form.elements.frame.dispatchEvent(new Event('change'));
+  // The frame choice is a group of radios (see frame-picker.js).
+  const choices=[...form.querySelectorAll('input[name=frame]')];
+  for(const option of choices)option.disabled=shape==='free'?option.value!=='none':shape==='circle'?!['canvas','none'].includes(option.value):false;
+  choices.find(option=>option.checked)?.dispatchEvent(new Event('change',{bubbles:true}));
  };
  form.elements.shape.addEventListener('change',sync);sync();
 }

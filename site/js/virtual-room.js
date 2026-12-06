@@ -8,6 +8,7 @@ import {bindTouchLook} from './virtual-input.js';
 import {QUALITY,deviceQuality,downgrade} from './virtual-quality.js';
 import {placeObjects,objectObstacles,resolveCollision} from './object-placement.js';
 import {buildObjectGroup,objectViewpoint} from './virtual-objects.js';
+import {buildFrame,buildPaperMount,FRAME_LIP} from './virtual-frame.js';
 import {openArtworkDetails,closeArtworkDetails,viewingDimensions} from './virtual-gallery-view.js';
 import {bakedRequest,buildBakedRoom,lightPool as wallLightPool} from './virtual-baked.js';
 const THREE=window.THREE,TWEEN=window.TWEEN;
@@ -899,10 +900,6 @@ let emptyArtwork;
         this.rebalanceArtworksOnWalls();
         this.clearArtworks();
 
-        const matMaterial = new THREE.MeshStandardMaterial({
-          color: 0xf5f4f0,
-          roughness: 0.95
-        });
 
         artworksData.forEach((art, index) => {
           if (art.kind === 'object') return;
@@ -929,7 +926,7 @@ let emptyArtwork;
             frameMetal = 0.1;
           }
 
-          const mount=artworkMount(art.frameStyle,art.canvasThickness??3.5);
+          const mount=artworkMount(art.frameStyle,art.canvasThickness??3.5,art.mat);
           if(!mount.framed){frameColor=art.frameStyle==='canvas'?0xd9cdb6:0xf6f4ee;frameRoughness=1;frameMetal=0;}
           const frameMaterial = new THREE.MeshStandardMaterial({
             color: frameColor,
@@ -940,38 +937,55 @@ let emptyArtwork;
           // 1. Frame Box
           const frameDepth = mount.depth;
           const frameWidthExtra = mount.border;
-          const frameHeightExtra = mount.border;
 
           const shape = art.shape || 'rect';
           if (shape !== 'rect') { this.buildShapedArtwork(group, art, index, texture, w, h, frameDepth, frameMaterial);
             if(art.image.element)texture.userData.onReady?.(texture); }
           else {
-          const frameGeo = new THREE.BoxGeometry(w + frameWidthExtra, h + frameHeightExtra, frameDepth);
-          const frameMesh = new THREE.Mesh(frameGeo,art.frameStyle==='canvas'?canvasSideMaterials(THREE,texture,art.canvasEdge||'natural'):frameMaterial);
-          frameMesh.position.z = frameDepth / 2;
-          frameMesh.castShadow = true;
-          frameMesh.receiveShadow = true;
-          frameMesh.userData = { isArtwork: true, data: art, index: index };
-          group.add(frameMesh);
-
-          // 2. Passe-partout
-          if (mount.framed) {
-            const innerMatGeo = new THREE.PlaneGeometry(w + 0.02, h + 0.02);
-            const matMesh = new THREE.Mesh(innerMatGeo, matMaterial);
-            matMesh.position.z = frameDepth+0.001;
-            matMesh.userData = { isArtwork: true, data: art, index: index };
-            group.add(matMesh);
+          // A framed work is a canvas set into a slim textured moulding, its face just behind the
+          // frame's front lip; canvases and paper works are a box of their own thickness.
+          // A floater holds the canvas, with its own painted sides, inside a dark gap; its face sits
+          // just behind the frame's front.
+          const canvasDepth = (art.canvasThickness ?? 3.5) / 100;
+          const canvasMat = new THREE.MeshBasicMaterial({map:texture,toneMapped:false});
+          if (mount.paper) {
+            // Works on paper: the sheet with its mat, frame or acrylic plates (virtual-frame.js).
+            const paper = buildPaperMount(THREE, mount, w, h, canvasMat);
+            paper.traverse(node => { node.userData = { isArtwork: true, data: art, index: index }; });
+            group.add(paper);
+          } else {
+          if (mount.floater) {
+            const g = mount.gap;
+            const frame = buildFrame(THREE, art.frameStyle, w + 2 * g, h + 2 * g, frameWidthExtra / 2 - g, frameDepth, { tray: true });
+            const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, canvasDepth), canvasSideMaterials(THREE, texture, art.canvasEdge || 'natural'));
+            body.position.z = frameDepth - FRAME_LIP / 2 - canvasDepth / 2;
+            body.castShadow = true;
+            frame.add(body);
+            frame.traverse(node => { node.userData = { isArtwork: true, data: art, index: index }; });
+            group.add(frame);
+          } else if (mount.framed) {
+            const frame = buildFrame(THREE, art.frameStyle, w, h, frameWidthExtra / 2, frameDepth);
+            frame.traverse(node => { node.userData = { isArtwork: true, data: art, index: index }; });
+            group.add(frame);
+          } else {
+            const frameGeo = new THREE.BoxGeometry(w, h, frameDepth);
+            const frameMesh = new THREE.Mesh(frameGeo,art.frameStyle==='canvas'?canvasSideMaterials(THREE,texture,art.canvasEdge||'natural'):frameMaterial);
+            frameMesh.position.z = frameDepth / 2;
+            frameMesh.castShadow = true;
+            frameMesh.receiveShadow = true;
+            frameMesh.userData = { isArtwork: true, data: art, index: index };
+            group.add(frameMesh);
           }
 
-          // 3. Canvas Painting
+          // Canvas Painting
           const canvasGeo = new THREE.PlaneGeometry(w, h);
-          const canvasMat = new THREE.MeshBasicMaterial({map:texture,toneMapped:false});
           const canvasMesh = new THREE.Mesh(canvasGeo, canvasMat);
-          canvasMesh.position.z = frameDepth+0.002;
+          canvasMesh.position.z = mount.floater ? frameDepth - FRAME_LIP / 2 + 0.001 : mount.framed ? frameDepth - FRAME_LIP : frameDepth+0.002;
           canvasMesh.castShadow = true;
           canvasMesh.receiveShadow = true;
           canvasMesh.userData = { isArtwork: true, data: art, index: index };
           group.add(canvasMesh);
+          }
           }
 
           // 4. Detailed 3D Plaque Caption
@@ -982,7 +996,7 @@ let emptyArtwork;
           const plaqueMat = new THREE.MeshBasicMaterial({map: plaqueTexture, toneMapped: false,
             color: environmentOptions(gallerySettings).lighting === 'museum' ? 0x8a8a86 : 0xf2f2ee});
           const plaque = new THREE.Mesh(plaqueGeo, plaqueMat);
-          plaque.position.set(w / 2 + 0.23, -h / 2 + 0.075, 0.003);
+          plaque.position.set(w / 2 + mount.border / 2 + 0.21, -h / 2 - mount.border / 2 + 0.075, 0.003);
           plaque.userData = { isArtwork: true, data: art, index: index };
           group.add(plaque);
 
@@ -1413,7 +1427,7 @@ function artworkView(app,art){
   return {position,center,fov};
  }
  const center=new THREE.Vector3(...art.position);
- const mount=artworkMount(art.frameStyle,art.canvasThickness),bounds=app.player.bounds;
+ const mount=artworkMount(art.frameStyle,art.canvasThickness,art.mat),bounds=app.player.bounds;
  const normal=new THREE.Vector3(0,0,1).applyAxisAngle(new THREE.Vector3(0,1,0),art.rotation[1]);
  const maxDistance=art.wall==='front'?bounds.maxX-center.x:art.wall==='left'?center.z-bounds.minZ:bounds.maxZ-center.z;
  const {distance,fov}=artworkFraming({...fit,width:art.size[0]+mount.border,height:art.size[1]+mount.border,depth:mount.depth,preferredDistance:Math.max(2,art.size[0]*1.15),maxDistance});

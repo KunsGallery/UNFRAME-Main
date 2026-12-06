@@ -39,9 +39,9 @@ test('large works are rejected rather than silently shrunk; physical frame borde
 });
 test('canvas adds thickness with no border, paper stays thin, and framed works retain their original surface dimensions',()=>{
  assert.equal(emptyArtwork().frame,'canvas');
- assert.deepEqual(artworkMount('canvas'),{framed:false,border:0,depth:.035});
- assert.deepEqual(artworkMount('none'),{framed:false,border:0,depth:.004});
- assert.deepEqual(artworkMount('black'),{framed:true,border:.12,depth:.08});
+ assert.deepEqual(artworkMount('canvas'),{framed:false,floater:false,gap:0,border:0,depth:.035});
+ assert.deepEqual(artworkMount('none'),{framed:false,floater:false,gap:0,border:0,depth:.004});
+ assert.deepEqual(artworkMount('black'),{framed:true,floater:false,gap:0,border:.05,depth:.035+.012});assert.deepEqual(artworkMount('floater-wood',2),{framed:true,floater:true,gap:.008,border:.04,depth:.02+.008});
 });
 
 test('optional finishes preserve legacy defaults and physical canvas dimensions',()=>{
@@ -50,7 +50,7 @@ test('optional finishes preserve legacy defaults and physical canvas dimensions'
  const legacy={...base};delete legacy.lighting;delete legacy.ceiling;assert.doesNotThrow(()=>validateGallery(legacy));
  for(const extra of [{lighting:'spot'},{ceiling:'glass'},{theme:'unknown'}])assert.throws(()=>validateGallery({...base,...extra}));
  const art={...emptyArtwork(),title:'작품',artist:'작가',image:{path:'virtualGalleries/ex/art/image.webp',url:'',alt:''},canvasThickness:5,canvasEdge:'image'};
- assert.doesNotThrow(()=>validateArtwork(art));assert.equal(artworkMount('canvas',5).depth,.05);assert.equal(artworkMount('black',5).depth,.08);assert.deepEqual(layoutArtworks([art])[0].size,[.8,1]);
+ assert.doesNotThrow(()=>validateArtwork(art));assert.equal(artworkMount('canvas',5).depth,.05);assert.equal(artworkMount('black',5).depth,.062);assert.equal(artworkMount('wood',2).depth,.032);assert.deepEqual(layoutArtworks([art])[0].size,[.8,1]);
  for(const extra of [{canvasThickness:0},{canvasThickness:11},{canvasThickness:'5'},{canvasEdge:'unknown'}])assert.throws(()=>validateArtwork({...art,...extra}));
 });
 
@@ -260,4 +260,36 @@ test('dark museum preset: dim room, warm narrow spots and floor light pools; oth
  assert.equal(museum.pool,true);assert.equal(general.pool,false);
  assert.deepEqual([general.ambient,general.sun,general.wallSpot.intensity,general.objectSpot.intensity],[.6,1.2,.75,.8]);
  assert.deepEqual([focused.ambient,focused.sun,focused.wallSpot.intensity,focused.objectSpot.intensity],[.24,.2,1.5,1.6]);
+});
+
+test('frames are four bars meeting around the opening',async()=>{
+ const {frameBars,FRAME_FINISH}=await import('../js/virtual-frame.js');
+ const bars=frameBars(.8,1);
+ assert.deepEqual(bars.map(bar=>bar[0]),[.8,.8,1,1]);
+ assert.deepEqual(bars.map(([,,x,y])=>[x,y]),[[0,.5],[0,-.5],[.4,0],[-.4,0]]);
+ for(const style of ['black','white','wood'])assert.ok(FRAME_FINISH[style]);
+});
+
+test('every frame has a finish, a preview and a note',async()=>{
+ const {FRAME_FINISH,grainAt}=await import('../js/virtual-frame.js');
+ const {frameSwatch,FRAME_NOTES}=await import('../js/frame-picker.js');
+ const {FRAMES,FRAMED}=await import('../js/virtual-model.js');
+ for(const frame of FRAMED)assert.ok(FRAME_FINISH[frame],frame);
+ for(const frame of Object.keys(FRAMES)){assert.match(frameSwatch(frame),/^<svg/);assert.ok(FRAME_NOTES[frame],frame);}
+ for(const [x,y] of [[0,0],[300,17],[1023,255]]){const value=grainAt(FRAME_FINISH.wood,x,y);assert.ok(value>=0&&value<=1);}
+});
+
+test('paper mounts size the mat and frame round the sheet',()=>{
+ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`);
+ near(artworkMount('paper-black',3.5,'wide').border,2*(.1+.018));
+ near(artworkMount('paper-oak',3.5,'none').border,.036);
+ near(artworkMount('paper-float',3.5,'none').mat,.03);
+ near(artworkMount('acrylic',3.5,'narrow').mat,.04);
+ near(artworkMount('acrylic',3.5,'narrow').border,.08);
+ assert.equal(artworkMount('paper-black',3.5).mat,.07);
+ const art={...emptyArtwork(),title:'종이',artist:'작가',frame:'paper-float',mat:'wide',image:{url:'/assets/a.webp',path:'',alt:''}};
+ assert.doesNotThrow(()=>validateArtwork(art));
+ assert.throws(()=>validateArtwork({...art,mat:'huge'}));
+ const [placed]=layoutArtworks([{...art,widthCm:40,heightCm:50}]);
+ assert.ok(placed.position);
 });

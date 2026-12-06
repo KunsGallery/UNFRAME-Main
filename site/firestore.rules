@@ -236,7 +236,7 @@ service cloud.firestore {
   }
   function validArtworkFields(data) {
    return data.keys().hasAll(['title','titleEn','artist','year','medium','widthCm','heightCm','price','description','wall','frame','order','image','updatedAt'])
-    && data.keys().hasOnly(['title','titleEn','artist','year','medium','widthCm','heightCm','price','description','wall','frame','order','image','updatedAt','canvasThickness','canvasEdge','shape','saleStatus','kind','depthCm','spot','yaw','plinth','copies','model','descriptionEn','mediumEn'])
+    && data.keys().hasOnly(['title','titleEn','artist','year','medium','widthCm','heightCm','price','description','wall','frame','order','image','updatedAt','canvasThickness','canvasEdge','shape','saleStatus','kind','depthCm','spot','yaw','plinth','copies','model','descriptionEn','mediumEn','mat'])
     && optText(data,'descriptionEn',5000) && optText(data,'mediumEn',500)
     && data.title is string && data.title.size()>0 && data.title.size()<=200
     && data.titleEn is string && data.titleEn.size()<=200
@@ -247,10 +247,11 @@ service cloud.firestore {
     && data.heightCm is number && data.heightCm>=10 && data.heightCm<=500
     && data.price is string && data.price.size()<=100
     && data.description is string && data.description.size()<=5000
-    && data.wall in ['front','right','left'] && data.frame in ['black','wood','white','none','canvas']
+    && data.wall in ['front','right','left'] && data.frame in ['black','wood','white','walnut','gold','silver','floater-black','floater-wood','paper-black','paper-oak','paper-float','acrylic','none','canvas']
     && data.order is int && data.order>=0 && data.order<=1000000
     && (!('canvasThickness' in data) || (data.canvasThickness is number && data.canvasThickness>=0.5 && data.canvasThickness<=10))
     && (!('canvasEdge' in data) || data.canvasEdge in ['natural','black','image'])
+    && (!('mat' in data) || data.mat in ['none','narrow','medium','wide'])
     && (!('shape' in data) || data.shape in ['rect','circle','free'])
     && (!('saleStatus' in data) || data.saleStatus in ['available','reserved','sold','nfs'])
     && (!('kind' in data) || data.kind in ['flat','object'])

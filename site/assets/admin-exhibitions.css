@@ -4,3 +4,19 @@
 .english-fields{margin:12px 0 18px;padding:12px 14px;border:1px dashed #b9b4aa;border-radius:8px;background:#faf9f5}
 .english-fields summary{cursor:pointer;font-size:13px;color:#4b524f}
 .english-fields[open] summary{margin-bottom:10px}
+
+/* Frame picker (js/frame-picker.js): picture tiles for each frame, with a larger preview of the
+   hovered or chosen one. Shared by the admin artwork form and the artist studio. */
+.frame-picker{border:0;margin:0 0 14px;padding:0;min-width:0}
+.frame-picker legend{padding:0;margin-bottom:8px;font-size:.92rem}
+.frame-options{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px}
+.frame-option{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px 6px;border:1px solid #d6d9d3;background:#fff;cursor:pointer;text-align:center;font-size:.76rem;line-height:1.25;transition:border-color .15s,box-shadow .15s}
+.frame-option input{position:absolute;opacity:0;pointer-events:none}
+.frame-option:hover{border-color:#8f948c}
+.frame-option:has(input:checked){border-color:#1f3fa8;box-shadow:inset 0 0 0 1px #1f3fa8}
+.frame-option:has(input:focus-visible){outline:2px solid #1f3fa8;outline-offset:2px}
+.frame-option:has(input:disabled){opacity:.35;cursor:not-allowed}
+.frame-swatch svg{display:block}
+.frame-preview{display:flex;align-items:center;gap:14px;margin-top:10px;padding:10px 12px;background:#f3f2ee;min-height:140px}
+.frame-preview-art svg{display:block;filter:drop-shadow(2px 4px 6px rgba(0,0,0,.18))}
+.frame-preview p{margin:0;font-size:.85rem;line-height:1.5;color:#3d413b}

@@ -1,6 +1,13 @@
 export const THEMES={white:'화이트',black:'블랙 헤링본','herringbone-wood':'우드 헤링본',wood:'내추럴 우드',urethane:'새틴 우레탄'};
 export const WALLS={front:'전면 벽',right:'우측 벽',left:'좌측 벽'};
-export const FRAMES={canvas:'캔버스 (테두리 없음)',black:'블랙 액자',white:'화이트 액자',wood:'우드 액자',none:'프레임 없음 (종이)'};
+export const FRAMES={canvas:'캔버스 (테두리 없음)',black:'블랙 액자',white:'화이트 액자',wood:'오크 우드 액자',walnut:'월넛 우드 액자',gold:'골드 메탈 액자',silver:'실버 메탈 액자','floater-black':'블랙 플로터 액자','floater-wood':'오크 플로터 액자','paper-black':'매트 액자 · 블랙','paper-oak':'매트 액자 · 오크','paper-float':'플로트 마운트','acrylic':'아크릴 샌드위치',none:'프레임 없음 (종이)'};
+// Mounts for works on paper. The mat is the board round the paper: none, or 4, 7 or 10 cm wide.
+export const PAPER_FRAMES=['paper-black','paper-oak','paper-float','acrylic'];
+export const MATS={none:'매트 없음',narrow:'좁게 (4cm)',medium:'중간 (7cm)',wide:'넓게 (10cm)'};
+export const MAT_WIDTH={none:0,narrow:.04,medium:.07,wide:.1};
+// Frames that wrap the work in a moulding; floaters leave a shadow gap between the canvas and the frame.
+export const FRAMED=['black','white','wood','walnut','gold','silver','floater-black','floater-wood'];
+export const isFloater=frame=>String(frame).startsWith('floater-');
 export const LIGHTING={general:'전체 조명',focused:'작품 중심 조명',museum:'다크 뮤지엄'};
 // Picking 다크 뮤지엄 the first time fills these; the staff or artist may change them afterwards.
 export const MUSEUM_DEFAULTS={wallColor:'#3a3c3b',theme:'black',ceiling:'plain'};
@@ -48,6 +55,7 @@ export function validateArtwork(data){
  if(!between(data.widthCm,10,500)||!between(data.heightCm,10,500))throw new Error('작품의 가로·세로 크기는 10~500cm로 입력해주세요.');
  if(!Object.hasOwn(WALLS,data.wall)||!Object.hasOwn(FRAMES,data.frame)||!Number.isInteger(data.order)||!between(data.order,0,1000000))throw new Error('작품 배치와 노출 순서를 확인해주세요.');
  if(data.canvasThickness!==undefined&&!between(data.canvasThickness,.5,10)||data.canvasEdge!==undefined&&!Object.hasOwn(CANVAS_EDGES,data.canvasEdge))throw new Error('캔버스 두께는 0.5~10cm, 측면 표현은 선택 항목으로 입력해주세요.');
+ if(data.mat!==undefined&&!Object.hasOwn(MATS,data.mat))throw new Error('매트 폭을 선택해주세요.');
  if(data.shape!==undefined&&!Object.hasOwn(SHAPES,data.shape))throw new Error('작품 형태를 선택해주세요.');
  if(data.saleStatus!==undefined&&!Object.hasOwn(SALE_STATUS,data.saleStatus))throw new Error('판매 상태를 선택해주세요.');
  if(data.shape==='circle'&&data.widthCm!==data.heightCm)throw new Error('원형 작품은 지름 하나로 입력해주세요.');
@@ -72,9 +80,20 @@ function validateObject(data){
  if(!data.model?.path&&!data.model?.url)throw new Error('3D 모델(GLB) 파일을 업로드해주세요.');
  if(data.model.source!==undefined&&!['glb','photo'].includes(data.model.source))throw new Error('3D 모델 종류를 확인해주세요.');
 }
-export function artworkMount(frame,thickness=3.5){
- const framed=['black','white','wood'].includes(frame);
- return {framed,border:framed?.12:0,depth:framed?.08:frame==='canvas'?thickness/100:.004};
+export function artworkMount(frame,thickness=3.5,mat='medium'){
+ const framed=FRAMED.includes(frame),floater=isFloater(frame);
+ // Paper mounts: a 1.8 cm moulding round the mat (2.5 cm deep); a float mount shows at least 3 cm of
+ // board round the floating sheet (3.5 cm deep); acrylic leaves at least 3.5 cm of clear plate for the pins.
+ if(PAPER_FRAMES.includes(frame)){
+  const width=MAT_WIDTH[mat]??MAT_WIDTH.medium;
+  const margin=frame==='paper-float'?Math.max(width,.03):frame==='acrylic'?Math.max(width,.035):width;
+  const moulding=frame==='acrylic'?0:.018;
+  return {framed:false,floater:false,paper:frame,gap:0,mat:margin,moulding,border:2*(margin+moulding),depth:frame==='paper-black'||frame==='paper-oak'?.025:.035};
+ }
+ // A frame wraps the canvas: a 2.5 cm moulding on each side, as deep as the canvas plus a 1.2 cm lip.
+ // A floater is a slimmer 1.2 cm L-moulding with an 8 mm shadow gap round the canvas, 8 mm deeper than it.
+ if(floater)return {framed,floater,gap:.008,border:.04,depth:thickness/100+.008};
+ return {framed,floater,gap:0,border:framed?.05:0,depth:framed?thickness/100+.012:frame==='canvas'?thickness/100:.004};
 }
 // Centimetres become metres without scaling. Reflow actual footprints and reject
 // arrangements exceeding the usable wall area (10m wide, 3.6m high).
@@ -85,7 +104,7 @@ export function layoutArtworks(artworks,roomSize){
   const list=artworks.filter(art=>art.wall===wall&&art.kind!=='object').sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id));
   const rows=[];let row={items:[],width:0,height:0};
   for(const art of list){
-   const mount=artworkMount(art.frame),width=art.widthCm/100,height=art.heightCm/100,outerWidth=width+mount.border,outerHeight=height+mount.border;
+   const mount=artworkMount(art.frame,art.canvasThickness,art.mat),width=art.widthCm/100,height=art.heightCm/100,outerWidth=width+mount.border,outerHeight=height+mount.border;
    if(outerWidth>wallWidth||outerHeight>wallHeight)throw new Error(`「${art.title}」의 실제 크기가 현재 공간의 벽 영역(가로 ${(wallWidth*100).toLocaleString('ko-KR')}cm · 세로 360cm)을 넘습니다. 작품 크기는 자동 축소하지 않습니다.`);
    if(row.items.length&&row.width+gap+outerWidth>wallWidth){rows.push(row);row={items:[],width:0,height:0};}
    row.width+=(row.items.length?gap:0)+outerWidth;row.height=Math.max(row.height,outerHeight);row.items.push({art,width,height,outerWidth});
