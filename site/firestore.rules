@@ -195,9 +195,9 @@ service cloud.firestore {
   function validVirtualGallery(data,exid) {
    return virtualId(exid)
     && data.keys().hasAll(['title','subtitle','published','theme','wallColor','brightness','speed','outdoor','showPrices','updatedAt'])
-    && data.keys().hasOnly(['title','subtitle','published','theme','wallColor','brightness','speed','outdoor','showPrices','updatedAt','exhibitionId','artistName','order','lighting','ceiling','artistEmail','artistNote','roomSize','titleEn','subtitleEn','artistNoteEn','previewImage','bakedRoom'])
+    && data.keys().hasOnly(['title','subtitle','published','theme','wallColor','brightness','speed','outdoor','showPrices','updatedAt','exhibitionId','artistName','order','lighting','ceiling','artistEmail','artistNote','roomSize','titleEn','subtitleEn','artistNoteEn','previewImage','bakedRoom','artistNameEn'])
     && (!('previewImage' in data) || validPreview(data.previewImage,'virtualGalleries',exid))
-    && optText(data,'titleEn',200) && optText(data,'subtitleEn',1000) && optText(data,'artistNoteEn',600)
+    && optText(data,'artistNameEn',300) && optText(data,'titleEn',200) && optText(data,'subtitleEn',1000) && optText(data,'artistNoteEn',600)
     && validVirtualAssociation(data,exid)
     && data.title is string && data.title.size()>0 && data.title.size()<=200
     && data.subtitle is string && data.subtitle.size()<=1000

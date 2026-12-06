@@ -3,13 +3,13 @@ import {layoutArtworks,artworkMount,roomOf,saleBadge} from './virtual-model.js';
 import {artworkFraming,createTour} from './virtual-tour.js';
 import {t,lang} from './i18n.js';
 import {mountHud} from './virtual-hud.js';
-import {wallViewpoint,entryView,playerBounds} from './virtual-links.js';
+import {wallViewpoint,entryView,arrivalView,playerBounds} from './virtual-links.js';
 import {bindTouchLook} from './virtual-input.js';
 import {QUALITY,deviceQuality,downgrade} from './virtual-quality.js';
 import {placeObjects,objectObstacles,resolveCollision} from './object-placement.js';
 import {buildObjectGroup,objectViewpoint} from './virtual-objects.js';
 import {buildFrame,buildPaperMount,buildClassicFrame,FRAME_LIP,setFrameEnvironment} from './virtual-frame.js';
-import {contactShadow,galleryEnvironment,trackLights,titleWall,floorReflection,TRACK_OUT} from './virtual-details.js';
+import {contactShadow,galleryEnvironment,trackLights,titleWall,titleLines,floorReflection,TRACK_OUT} from './virtual-details.js';
 import {openArtworkDetails,closeArtworkDetails,viewingDimensions} from './virtual-gallery-view.js';
 import {bakedRequest,buildBakedRoom,lightPool as wallLightPool} from './virtual-baked.js';
 const THREE=window.THREE,TWEEN=window.TWEEN;
@@ -1055,8 +1055,8 @@ let emptyArtwork;
 
       // The exhibition title in vinyl letters on the free wall by the entrance, lit like a work.
       buildTitleWall: function(spots) {
-        const room=roomOf(gallerySettings),settings=gallerySettings,artist=settings.artistName&&!String(settings.title).includes(settings.artistName)?settings.artistName:'';
-        const lettering=titleWall(THREE,room,{title:settings.title,artist,wallColor:settings.wallColor});
+        const room=roomOf(gallerySettings),settings=gallerySettings;
+        const lettering=titleWall(THREE,room,{...titleLines(settings),wallColor:settings.wallColor});
         if(!lettering)return;
         // The baked room is unlit, so the letters show as if under their light, like the walls around them.
         if(baked){const lit=new THREE.MeshBasicMaterial({map:lettering.material.map,transparent:true,depthWrite:false,toneMapped:false,color:baked.mode==='museum'?0xc8c4bc:0xe4e4e4});lettering.material.dispose();lettering.material=lit;}
@@ -1338,7 +1338,7 @@ let emptyArtwork;
 
       resetCamera: function() {
         this.closeModal();
-        const entry = entryView(roomOf(gallerySettings));
+        const entry = arrivalView(roomOf(gallerySettings));
         const defaultPos = new THREE.Vector3(entry.position[0], this.player.height, entry.position[1]);
         new TWEEN.Tween(this.camera.position)
           .to(defaultPos, window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:1000)
@@ -1600,7 +1600,7 @@ export function mountRoom(settings,works){
  layoutArtworks(works,settings.roomSize);placeObjects(works,settings.roomSize); // Validate placement before allocating the scene.
  gallerySettings=settings;quality=deviceQuality();
  { // Arrival and walkable area follow the chosen room size.
-  const room=roomOf(settings),entry=entryView(room);
+  const room=roomOf(settings),entry=arrivalView(room);
   GalleryApp.player.bounds=playerBounds(room);GalleryApp.player.position.set(entry.position[0],GalleryApp.player.height,entry.position[1]);GalleryApp.player.yaw=entry.yaw;
  }
  reelAssets=new Map(works.map(work=>[work.id,work.kind==='object'?'loading':work.image.state||'loading']));

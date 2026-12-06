@@ -41,6 +41,7 @@ export function validateGallery(data,artworks=[]){
  if(!Object.hasOwn(THEMES,data.theme)||!/^#[0-9a-fA-F]{6}$/.test(data.wallColor)||!between(data.brightness,.5,1.8)||!between(data.speed,1,5))throw new Error('공간 설정 값을 확인해주세요.');
  if(data.lighting!==undefined&&!Object.hasOwn(LIGHTING,data.lighting)||data.ceiling!==undefined&&!Object.hasOwn(CEILINGS,data.ceiling))throw new Error('조명과 천장 설정을 확인해주세요.');
  if(data.roomSize!==undefined&&!Object.hasOwn(ROOMS,data.roomSize))throw new Error('공간 크기 설정을 확인해주세요.');
+ if(data.artistNameEn!==undefined&&!bounded(data.artistNameEn,300))throw new Error('작가 영문명은 300자 이내로 입력해주세요.');
  if(data.artistNote!==undefined&&!bounded(data.artistNote,600))throw new Error('작가 소개는 600자 이내로 입력해주세요.');
  validateEnglish(data,{titleEn:200,subtitleEn:1000,artistNoteEn:600});
  if(['published','outdoor','showPrices'].some(key=>typeof data[key]!=='boolean'))throw new Error('게시 및 공간 설정을 확인해주세요.')

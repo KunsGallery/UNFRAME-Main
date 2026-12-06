@@ -113,10 +113,19 @@ export function wrapText(measure,text,max){
  return lines;
 }
 
-// Vinyl lettering: a small label, the title in up to three lines and the artist, dark on light walls and
-// light on dark ones. Returns null when the room has no free wall for it.
-export function titleWall(THREE,room,{title,artist,kicker='UNFRAME VIRTUAL GALLERY',wallColor='#f6f4ee'}){
- const spot=titleSpot(room);if(!spot||!title)return null;
+// What the wall says: the artist's name (with the English name in brackets) on its own line, then the
+// exhibition title. Artist galleries are titled "name · exhibition" by default, so the name is taken off.
+export function titleLines({title,artistName='',artistNameEn=''}){
+ const name=artistName?(artistNameEn?`${artistName} (${artistNameEn})`:artistName):'';
+ let rest=String(title||'').trim();
+ if(artistName&&rest.startsWith(artistName))rest=rest.slice(artistName.length).replace(/^\s*[·\-–—|:]\s*/,'').trim();
+ return {name,title:rest||(name?'':String(title||''))};
+}
+
+// Vinyl lettering: a small label, the artist's name, the title in up to three lines, dark on light walls
+// and light on dark ones. Returns null when the room has no free wall for it.
+export function titleWall(THREE,room,{title,name='',kicker='UNFRAME VIRTUAL GALLERY',wallColor='#f6f4ee'}){
+ const spot=titleSpot(room);if(!spot||!(title||name))return null;
  const light=new THREE.Color(wallColor).getHSL({}).l<.4;
  const canvas=document.createElement('canvas');canvas.width=2048;canvas.height=1024;
  const texture=new THREE.CanvasTexture(canvas);texture.encoding=THREE.sRGBEncoding;texture.anisotropy=8;
@@ -126,18 +135,22 @@ export function titleWall(THREE,room,{title,artist,kicker='UNFRAME VIRTUAL GALLE
  const draw=()=>{
   const ctx=canvas.getContext('2d'),W=canvas.width,H=canvas.height,ink=light?'#ecebe6':'#1d1f1e',sans='"Noto Sans KR",system-ui,sans-serif';
   ctx.clearRect(0,0,W,H);ctx.fillStyle=ink;ctx.textBaseline='alphabetic';
-  let size=190,lines;
-  for(;size>90;size-=10){ctx.font=`500 ${size}px ${sans}`;lines=wrapText(text=>ctx.measureText(text).width,title,W*.94);if(lines.length<=3)break;}
+  const measure=text=>ctx.measureText(text).width;
+  let size=170,lines=[];
+  if(title)for(;size>80;size-=10){ctx.font=`500 ${size}px ${sans}`;lines=wrapText(measure,title,W*.94);if(lines.length<=3)break;}
   lines=lines.slice(0,3);
-  const lead=size*1.18,block=70+lines.length*lead+(artist?110:0);let y=(H-block)/2+40;
+  let nameSize=Math.min(120,Math.round(size*.72));
+  if(name){for(;nameSize>50;nameSize-=6){ctx.font=`500 ${nameSize}px ${sans}`;if(measure(name)<=W*.94)break;}}
+  const lead=size*1.18,nameLead=name?nameSize*1.5:0,block=70+nameLead+lines.length*lead;let y=(H-block)/2+40;
   ctx.font=`600 40px ${sans}`;if('letterSpacing' in ctx)ctx.letterSpacing='10px';ctx.fillText(kicker,W*.03,y);if('letterSpacing' in ctx)ctx.letterSpacing='0px';
-  y+=30;ctx.font=`500 ${size}px ${sans}`;
+  y+=30;
+  if(name){y+=nameSize*1.25;ctx.font=`500 ${nameSize}px ${sans}`;ctx.fillText(name,W*.03,y);y+=nameSize*.25;}
+  ctx.font=`500 ${size}px ${sans}`;
   for(const line of lines){y+=lead;ctx.fillText(line,W*.03-size*.04,y);}
-  if(artist){ctx.font=`400 76px ${sans}`;ctx.fillText(artist,W*.03,y+120);}
   texture.needsUpdate=true;
  };
  draw();
- document.fonts?.load('500 100px "Noto Sans KR"',title).then(draw,()=>{});
+ document.fonts?.load('500 100px "Noto Sans KR"',`${name}${title}`).then(draw,()=>{});
  return mesh;
 }
 

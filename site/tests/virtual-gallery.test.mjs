@@ -342,3 +342,17 @@ test('track fixtures hang from the ceiling, or from a beam where the track runs 
  assert.equal(mountHeight(-5+TRACK_OUT,1,beams),3.75);
  assert.equal(mountHeight(0,1,beams),4.2);
 });
+import {titleLines} from '../js/virtual-details.js';
+import {arrivalView} from '../js/virtual-links.js';
+test('the title wall puts the artist (with the English name) on its own line above the exhibition title',()=>{
+ assert.deepEqual(titleLines({title:'강로사 · All I Want For Christmas Is Art',artistName:'강로사',artistNameEn:'Kang Rosa'}),{name:'강로사 (Kang Rosa)',title:'All I Want For Christmas Is Art'});
+ assert.deepEqual(titleLines({title:'All I Want For Christmas Is Art',artistName:'강로사'}),{name:'강로사',title:'All I Want For Christmas Is Art'});
+ assert.deepEqual(titleLines({title:'Resonance'}),{name:'',title:'Resonance'},'whole-exhibition galleries show the title alone');
+});
+test('visitors arrive facing the title wall, inside the walkable area',()=>{
+ for(const room of Object.values(ROOMS)){
+  const {position:[x,z],yaw}=arrivalView(room),b=playerBounds(room);
+  assert.ok(x>b.minX&&x<b.maxX&&z>b.minZ&&z<b.maxZ,room.id);
+  assert.ok(-Math.cos(yaw)<-.9&&-Math.sin(yaw)>0,'looking at the right-hand wall, turned towards the window end');
+ }
+});
