@@ -122,9 +122,16 @@ export function titleLines({title,artistName='',artistNameEn=''}){
  return {name,title:rest||(name?'':String(title||''))};
 }
 
+// Which of the wall's buttons (rects in texture uv, v up) a hit at `uv` lands on.
+export function buttonAt(buttons,uv){
+ if(!uv||!buttons)return null;
+ return buttons.find(b=>uv.x>=b.u0&&uv.x<=b.u1&&uv.y>=b.v0&&uv.y<=b.v1)||null;
+}
+
 // Vinyl lettering: a small label, the artist's name, the title in up to three lines, dark on light walls
-// and light on dark ones. Returns null when the room has no free wall for it.
-export function titleWall(THREE,room,{title,name='',kicker='UNFRAME VIRTUAL GALLERY',wallColor='#f6f4ee'}){
+// and light on dark ones, then outlined buttons (CV, Checklist) whose rects go in mesh.userData.buttons.
+// Returns null when the room has no free wall for it.
+export function titleWall(THREE,room,{title,name='',kicker='UNFRAME VIRTUAL GALLERY',wallColor='#f6f4ee',buttons=[]}){
  const spot=titleSpot(room);if(!spot||!(title||name))return null;
  const light=new THREE.Color(wallColor).getHSL({}).l<.4;
  const canvas=document.createElement('canvas');canvas.width=2048;canvas.height=1024;
@@ -141,12 +148,27 @@ export function titleWall(THREE,room,{title,name='',kicker='UNFRAME VIRTUAL GALL
   lines=lines.slice(0,3);
   let nameSize=Math.min(120,Math.round(size*.72));
   if(name){for(;nameSize>50;nameSize-=6){ctx.font=`500 ${nameSize}px ${sans}`;if(measure(name)<=W*.94)break;}}
-  const lead=size*1.18,nameLead=name?nameSize*1.5:0,block=70+nameLead+lines.length*lead;let y=(H-block)/2+40;
+  const lead=size*1.18,nameLead=name?nameSize*1.5:0,pills=buttons.length?200:0,block=70+nameLead+lines.length*lead+pills;let y=(H-block)/2+40;
   ctx.font=`600 40px ${sans}`;if('letterSpacing' in ctx)ctx.letterSpacing='10px';ctx.fillText(kicker,W*.03,y);if('letterSpacing' in ctx)ctx.letterSpacing='0px';
   y+=30;
   if(name){y+=nameSize*1.25;ctx.font=`500 ${nameSize}px ${sans}`;ctx.fillText(name,W*.03,y);y+=nameSize*.25;}
   ctx.font=`500 ${size}px ${sans}`;
   for(const line of lines){y+=lead;ctx.fillText(line,W*.03-size*.04,y);}
+  const rects=[];
+  if(buttons.length){
+   const h=118,top=y+size*.32+34;let x=W*.03;
+   ctx.font=`600 52px ${sans}`;if('letterSpacing' in ctx)ctx.letterSpacing='8px';
+   ctx.lineWidth=4;ctx.strokeStyle=ink;ctx.textBaseline='middle';
+   for(const {id,label} of buttons){
+    const w=measure(label)+104;
+    ctx.beginPath();ctx.roundRect?ctx.roundRect(x,top,w,h,h/2):ctx.rect(x,top,w,h);ctx.stroke();
+    ctx.fillText(label,x+52+4,top+h/2+3);
+    rects.push({id,label,u0:x/W,u1:(x+w)/W,v0:1-(top+h)/H,v1:1-top/H});
+    x+=w+36;
+   }
+   if('letterSpacing' in ctx)ctx.letterSpacing='0px';ctx.textBaseline='alphabetic';
+  }
+  mesh.userData.buttons=rects;
   texture.needsUpdate=true;
  };
  draw();

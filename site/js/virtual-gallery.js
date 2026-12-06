@@ -6,7 +6,22 @@ import {submissionPreview,saveSubmissionPreview} from './submission-store.js';
 import {artFromHash,hashFor} from './virtual-links.js';
 import {introHTML} from './virtual-intro.js';
 import {previewOverrides,lookFromMessage} from './virtual-embed.js';
-import {galleryExhibitionId} from './virtual-model.js';
+import {galleryExhibitionId,GALLERY_DOCS} from './virtual-model.js';
+
+// The artist's CV or checklist as a flipbook. Stored PDFs come through the media worker like images
+// (a blob URL); demo galleries keep them as data URLs.
+let openingDocument=false;
+async function openGalleryDocument(settings,id){
+ const doc=settings[id];if(!doc||openingDocument)return;
+ openingDocument=true;
+ try{
+  const [{openFlipbook},file]=await Promise.all([import('./pdf-flipbook.js'),resolveImage(doc)]);
+  const who=settings.artistName||settings.title||'UNFRAME';
+  const dialog=await openFlipbook({url:file.url,title:`${who} · ${GALLERY_DOCS[id]}`,fileName:doc.name||`${who}-${id}.pdf`});
+  if(file.url!==doc.url&&file.url?.startsWith('blob:'))dialog.addEventListener('close',()=>URL.revokeObjectURL(file.url));
+ }catch(error){alert(error.message||t('vg.docFailed'));}
+ finally{openingDocument=false;}
+}
 import {escapeHTML as e,dateRange,sortExhibitions} from './model.js';
 import {t,localized,localHref} from './i18n.js';
 import {localizedExhibition} from './exhibition-view.js';
@@ -207,7 +222,9 @@ async function show(id){
  $('#btn-help').onclick=()=>{entry.classList.remove('hidden');$('#start-title').tabIndex=-1;$('#start-title').focus();};
  try{
   watchLoading();
-  const {mountRoom}=await import('./virtual-room.js');room=mountRoom(settings,artworks);
+  const openDocument=id=>openGalleryDocument(settings,id);
+  for(const button of document.querySelectorAll('[data-doc]')){button.hidden=!settings[button.dataset.doc];button.onclick=()=>openDocument(button.dataset.doc);}
+  const {mountRoom}=await import('./virtual-room.js');room=mountRoom(settings,artworks,{onDocument:openDocument});
   const enter=guided=>{
    entry.classList.add('hidden');
    room.enter(guided);

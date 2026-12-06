@@ -45,6 +45,18 @@ export async function uploadModel(file,id,onProgress=()=>{},collection='virtualG
  await new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();xhr.open('PUT',mediaURL(path));xhr.setRequestHeader('Authorization',`Bearer ${token}`);xhr.setRequestHeader('Content-Type','model/gltf-binary');xhr.upload.onprogress=e=>{if(e.lengthComputable)onProgress(Math.round(e.loaded/e.total*100));};xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300)resolve();else{let message='3D 모델 업로드에 실패했습니다.';try{message=JSON.parse(xhr.responseText).error||message;}catch{}reject(new Error(message));}};xhr.onerror=()=>reject(new Error('이미지 서버에 연결하지 못했습니다.'));xhr.send(file);});
  return {url:'',path,name:file.name.slice(0,200)};
 }
+// A gallery document (the artist's CV or the checklist) as a PDF of up to 20 MB.
+export async function uploadDocument(file,id,onProgress=()=>{}) {
+ if(!/\.pdf$/i.test(file.name)&&file.type!=='application/pdf')throw new Error('PDF 파일만 올릴 수 있습니다.');
+ if(file.size>20*1024*1024)throw new Error('PDF는 20MB 이하로 올려주세요.');
+ if(new TextDecoder().decode(await file.slice(0,5).arrayBuffer())!=='%PDF-')throw new Error('PDF 파일을 확인해주세요.');
+ const name=file.name.slice(0,200);
+ if(demo){if(file.size>2*1024*1024)throw new Error('샘플 모드에서는 2MB 이하 PDF를 사용해주세요.');const url=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});return {url,path:'',name};}
+ if(!/^[A-Za-z0-9_-]{1,100}$/.test(id))throw new Error('잘못된 갤러리 주소입니다.');
+ const path=`virtualGalleries/${id}/docs/${crypto.randomUUID()}.pdf`,token=await mediaToken();
+ await new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();xhr.open('PUT',mediaURL(path));xhr.setRequestHeader('Authorization',`Bearer ${token}`);xhr.setRequestHeader('Content-Type','application/pdf');xhr.upload.onprogress=e=>{if(e.lengthComputable)onProgress(Math.round(e.loaded/e.total*100));};xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300)resolve();else{let message='PDF 업로드에 실패했습니다.';try{message=JSON.parse(xhr.responseText).error||message;}catch{}reject(new Error(message));}};xhr.onerror=()=>reject(new Error('이미지 서버에 연결하지 못했습니다.'));xhr.send(file);});
+ return {path,name};
+}
 function mediaURL(path){if(!CONFIG.mediaBaseUrl)throw new Error('R2 이미지 서버 설정이 필요합니다.');return CONFIG.mediaBaseUrl.replace(/\/$/,'')+'/media/'+path;}
 async function mediaToken(){const user=await session();if(!user)throw new Error('Google 로그인이 필요합니다.');return user.getIdToken();}
 export async function resolveImage(image) { if(!image?.path||demo) return image;const user=await session();const headers=user?{Authorization:`Bearer ${await user.getIdToken()}`}:{ };const response=await fetch(mediaURL(image.path),{headers});if(!response.ok)throw new Error('전시 이미지를 불러오지 못했습니다.');return {...image,url:URL.createObjectURL(await response.blob())}; }

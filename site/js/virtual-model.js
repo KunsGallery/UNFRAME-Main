@@ -41,6 +41,7 @@ export function validateGallery(data,artworks=[]){
  if(!Object.hasOwn(THEMES,data.theme)||!/^#[0-9a-fA-F]{6}$/.test(data.wallColor)||!between(data.brightness,.5,1.8)||!between(data.speed,1,5))throw new Error('공간 설정 값을 확인해주세요.');
  if(data.lighting!==undefined&&!Object.hasOwn(LIGHTING,data.lighting)||data.ceiling!==undefined&&!Object.hasOwn(CEILINGS,data.ceiling))throw new Error('조명과 천장 설정을 확인해주세요.');
  if(data.roomSize!==undefined&&!Object.hasOwn(ROOMS,data.roomSize))throw new Error('공간 크기 설정을 확인해주세요.');
+ for(const key of ['cv','checklist'])if(data[key]!==undefined&&!validDocument(data[key]))throw new Error('CV와 체크리스트는 PDF 파일로 올려주세요.');
  if(data.artistNameEn!==undefined&&!bounded(data.artistNameEn,300))throw new Error('작가 영문명은 300자 이내로 입력해주세요.');
  if(data.artistNote!==undefined&&!bounded(data.artistNote,600))throw new Error('작가 소개는 600자 이내로 입력해주세요.');
  validateEnglish(data,{titleEn:200,subtitleEn:1000,artistNoteEn:600});
@@ -50,6 +51,13 @@ export function validateGallery(data,artworks=[]){
  if(data.published)layoutArtworks(artworks,data.roomSize);
  placeObjects(artworks,data.roomSize);
  return data;
+}
+// A gallery document: a stored PDF ({path, name}) or, in the sample mode, the file itself ({url, name}).
+export const GALLERY_DOCS={cv:'CV',checklist:'Checklist'};
+function validDocument(doc){
+ if(!doc||typeof doc!=='object'||!bounded(doc.name??'',200))return false;
+ if(doc.path)return /^virtualGalleries\/[A-Za-z0-9_-]{1,100}\/docs\/[0-9a-f-]{36}\.pdf$/.test(doc.path);
+ return typeof doc.url==='string'&&doc.url.startsWith('data:application/pdf');
 }
 export function validateArtwork(data){
  if(!bounded(data.title,200,1)||!bounded(data.artist,300,1))throw new Error('작품 제목과 작가명을 입력해주세요.');

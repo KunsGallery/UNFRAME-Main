@@ -356,3 +356,30 @@ test('visitors arrive facing the title wall, inside the walkable area',()=>{
   assert.ok(-Math.cos(yaw)<-.9&&-Math.sin(yaw)>0,'looking at the right-hand wall, turned towards the window end');
  }
 });
+import {buttonAt} from '../js/virtual-details.js';
+import {spreads,spreadOf} from '../js/pdf-flipbook.js';
+test('title wall buttons are found by the uv of a hit',()=>{
+ const buttons=[{id:'cv',u0:.03,u1:.1,v0:.2,v1:.28},{id:'checklist',u0:.12,u1:.25,v0:.2,v1:.28}];
+ assert.equal(buttonAt(buttons,{x:.05,y:.24})?.id,'cv');
+ assert.equal(buttonAt(buttons,{x:.2,y:.21})?.id,'checklist');
+ assert.equal(buttonAt(buttons,{x:.11,y:.24}),null);
+ assert.equal(buttonAt(buttons,{x:.05,y:.5}),null);
+ assert.equal(buttonAt(undefined,{x:.05,y:.24}),null);
+ assert.equal(buttonAt(buttons,undefined),null);
+});
+test('flipbook pairs pages on wide screens and keeps the page when switching',()=>{
+ assert.deepEqual(spreads(5,true),[[1,2],[3,4],[5]]);
+ assert.deepEqual(spreads(3,false),[[1],[2],[3]]);
+ assert.deepEqual(spreads(1,true),[[1]]);
+ assert.equal(spreadOf(spreads(5,true),4),1);
+ assert.equal(spreadOf(spreads(5,false),4),3);
+ assert.equal(spreadOf(spreads(5,true),99),0);
+});
+test('gallery CV and checklist must be PDFs stored under the gallery or demo data URLs',()=>{
+ const gallery=defaultGallery({title:'전시',summary:''}),id='0b6f3a3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
+ assert.doesNotThrow(()=>validateGallery({...gallery,cv:{path:`virtualGalleries/ex1/docs/${id}.pdf`,name:'cv.pdf'}}));
+ assert.doesNotThrow(()=>validateGallery({...gallery,checklist:{url:'data:application/pdf;base64,JVBERi0=',name:'list.pdf'}}));
+ assert.throws(()=>validateGallery({...gallery,cv:{path:`virtualGalleries/ex1/docs/${id}.png`,name:'cv.png'}}),/PDF/);
+ assert.throws(()=>validateGallery({...gallery,cv:{url:'https://example.com/cv.pdf',name:'cv.pdf'}}),/PDF/);
+ assert.throws(()=>validateGallery({...gallery,checklist:'cv.pdf'}),/PDF/);
+});

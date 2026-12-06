@@ -157,3 +157,20 @@ test('published galleries serve a GLB only when an artwork references it as its 
   assert.equal(response.status,expected);if(expected===200)assert.equal(response.headers.get('Content-Type'),'model/gltf-binary');
  }
 });
+test('gallery PDFs (CV, checklist) are public only when the published gallery points at them',async()=>{
+ const p='virtualGalleries/exhibit/docs/12345678-1234-1234-1234-123456789012.pdf',f=fixture();
+ assert.deepEqual(parsePath('/media/'+p),{key:p,collection:'virtualGalleries',id:'exhibit',artId:'docs',type:'application/pdf'});
+ assert.equal(parsePath('/media/virtualSubmissions/AbCdEfGhIjKlMnOpQrStUv/docs/12345678-1234-1234-1234-123456789012.pdf'),null,'artists cannot upload PDFs');
+ assert.equal(parsePath('/media/virtualGalleries/exhibit/art/12345678-1234-1234-1234-123456789012.pdf'),null,'PDFs live under docs only');
+ for(const [published,field,path,expected] of [[true,'cv',p,200],[true,'checklist',p,200],[true,'cv',p.replace('12345678','aaaaaaaa'),404],[false,'cv',p,404]]){
+  const fetcher=async()=>published?Response.json({fields:{published:{booleanValue:true},[field]:{mapValue:{fields:{path:{stringValue:path}}}}}}):new Response('',{status:403});
+  assert.equal((await handle(new Request('https://media.example/media/'+p),f.env,fetcher)).status,expected);
+ }
+});
+test('staff PDF uploads must really be PDFs',async()=>{
+ const p='virtualGalleries/exhibit/docs/12345678-1234-1234-1234-123456789012.pdf',f=fixture(),authorization='Bearer '+await token();
+ const pdf=new TextEncoder().encode('%PDF-1.7\n'),fake=new TextEncoder().encode('<html>');
+ const put=body=>handle(new Request('https://media.example/media/'+p,{method:'PUT',headers:{Authorization:authorization,'Content-Type':'application/pdf','Content-Length':String(body.length)},body}),f.env,f.fetcher);
+ assert.equal((await put(pdf)).status,200);
+ assert.equal((await put(fake)).status,415);
+});

@@ -1,5 +1,5 @@
 import {environmentOptions,lightingPreset,surfaceTexture,materialTexture,buildOutdoor,canvasSideMaterials} from './virtual-environment.js';
-import {layoutArtworks,artworkMount,roomOf,saleBadge} from './virtual-model.js';
+import {layoutArtworks,artworkMount,roomOf,saleBadge,GALLERY_DOCS} from './virtual-model.js';
 import {artworkFraming,createTour} from './virtual-tour.js';
 import {t,lang} from './i18n.js';
 import {mountHud} from './virtual-hud.js';
@@ -9,7 +9,7 @@ import {QUALITY,deviceQuality,downgrade} from './virtual-quality.js';
 import {placeObjects,objectObstacles,resolveCollision} from './object-placement.js';
 import {buildObjectGroup,objectViewpoint} from './virtual-objects.js';
 import {buildFrame,buildPaperMount,buildClassicFrame,FRAME_LIP,setFrameEnvironment} from './virtual-frame.js';
-import {contactShadow,galleryEnvironment,trackLights,titleWall,titleLines,floorReflection,TRACK_OUT} from './virtual-details.js';
+import {contactShadow,galleryEnvironment,trackLights,titleWall,titleLines,buttonAt,floorReflection,TRACK_OUT} from './virtual-details.js';
 import {openArtworkDetails,closeArtworkDetails,viewingDimensions} from './virtual-gallery-view.js';
 import {bakedRequest,buildBakedRoom,lightPool as wallLightPool} from './virtual-baked.js';
 const THREE=window.THREE,TWEEN=window.TWEEN;
@@ -17,7 +17,7 @@ let artworksData=[],sourceWorks=[],obstacles=[],gallerySettings,quality='medium'
 let reelAssets=new Map(),artworkTextures=new Map(),baked=null;
 // How much each floor reflects the room: polished and satin floors more, oiled wood little.
 const FLOOR_REFLECTION={black:.3,white:.16,urethane:.22,'herringbone-wood':.12,wood:.08};
-let emptyArtwork;
+let emptyArtwork,onDocument;
     const TextureGenerator = {
       createSeamlessHerringbone: function(isWood = false) {
         const S = 512;
@@ -1056,7 +1056,8 @@ let emptyArtwork;
       // The exhibition title in vinyl letters on the free wall by the entrance, lit like a work.
       buildTitleWall: function(spots) {
         const room=roomOf(gallerySettings),settings=gallerySettings;
-        const lettering=titleWall(THREE,room,{...titleLines(settings),wallColor:settings.wallColor});
+        const buttons=Object.entries(GALLERY_DOCS).filter(([id])=>settings[id]).map(([id,label])=>({id,label:label.toUpperCase()}));
+        const lettering=titleWall(THREE,room,{...titleLines(settings),wallColor:settings.wallColor,buttons});
         if(!lettering)return;
         // The baked room is unlit, so the letters show as if under their light, like the walls around them.
         if(baked){const lit=new THREE.MeshBasicMaterial({map:lettering.material.map,transparent:true,depthWrite:false,toneMapped:false,color:baked.mode==='museum'?0xc8c4bc:0xe4e4e4});lettering.material.dispose();lettering.material=lit;}
@@ -1191,9 +1192,14 @@ let emptyArtwork;
             self.raycaster.setFromCamera(self.mouse, self.camera);
           }
 
-          const hit = self.findIntersectedArtwork();
-          if (hit) {
-            self.inspectArtwork(hit.userData.data);
+          const hit = self.findTarget();
+          if (hit?.art) {
+            self.inspectArtwork(hit.art);
+            return;
+          }
+          if (hit?.doc) {
+            if (self.isPointerLocked) document.exitPointerLock?.();
+            onDocument?.(hit.doc.id);
             return;
           }
 
@@ -1264,18 +1270,19 @@ let emptyArtwork;
         document.getElementById('btn-tour').addEventListener('click', () => self.startTour());
       },
 
-      findIntersectedArtwork: function() {
-        const hits = [];
-        this.artworkObjects.forEach(group => {
-          const intersects = this.raycaster.intersectObjects(group.children, true);
-          if (intersects.length > 0) {
-            hits.push(intersects[0]);
+      // What a click or hover at the raycaster lands on: a work (its data) or a button on the title wall.
+      // Other things in the groups (lights, rails, shadows) are passed over; the nearest target wins.
+      findTarget: function() {
+        let best=null;
+        for(const group of this.artworkObjects){
+          for(const hit of this.raycaster.intersectObjects(group.children,true)){
+            const data=hit.object.userData?.data,doc=hit.object.name==='title-wall'?buttonAt(hit.object.userData.buttons,hit.uv):null;
+            if(!data&&!doc)continue;
+            if(!best||hit.distance<best.distance)best={distance:hit.distance,art:data||null,doc:data?null:doc};
+            break;
           }
-        });
-
-        if (hits.length === 0) return null;
-        hits.sort((a, b) => a.distance - b.distance);
-        return hits[0].object;
+        }
+        return best;
       },
 
       checkArtworkTargeting: function(coords) {
@@ -1286,14 +1293,14 @@ let emptyArtwork;
         }
 
         this.raycaster.setFromCamera(coords, this.camera);
-        const hit = this.findIntersectedArtwork();
+        const hit = this.findTarget();
         const statusPill = document.getElementById('hover-status-pill');
         const statusText = document.getElementById('hover-status-text');
         const crosshair = document.getElementById('crosshair');
 
-        if (hit && hit.userData && hit.userData.data) {
-          const art = hit.userData.data;
-          statusText.innerText = t('room3d.hover',{title:art.titleEn || art.title,artist:art.artist});
+        if (hit) {
+          const art = hit.art;
+          statusText.innerText = art?t('room3d.hover',{title:art.titleEn || art.title,artist:art.artist}):hit.doc.label;
           statusPill.classList.add('show');
           crosshair.classList.add('targeting');
           this.container.style.cursor = 'pointer';
@@ -1387,7 +1394,7 @@ let emptyArtwork;
         this.animationFrame=requestAnimationFrame(() => this.animate());
 
         const delta = Math.min(this.clock.getDelta(), 0.1);
-        if(document.hidden)return;
+        if(document.hidden||document.body.classList.contains('flipbook-open'))return; // Paused under a PDF.
         this.outdoorEnvironment?.update(this.clock.elapsedTime);
         TWEEN.update();
 
@@ -1596,7 +1603,8 @@ function watchFrameRate(){
  };
  requestAnimationFrame(tick);
 }
-export function mountRoom(settings,works){
+export function mountRoom(settings,works,{onDocument:openDocument}={}){
+ onDocument=openDocument;
  layoutArtworks(works,settings.roomSize);placeObjects(works,settings.roomSize); // Validate placement before allocating the scene.
  gallerySettings=settings;quality=deviceQuality();
  { // Arrival and walkable area follow the chosen room size.

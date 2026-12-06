@@ -150,11 +150,15 @@ const badSettings=[
  ['wrong boolean',{...settings,outdoor:'true'}],
  ['wrong baked room type',{...settings,bakedRoom:'yes'}],
  ['oversized English artist name',{...settings,artistNameEn:'x'.repeat(301)}],
+ ['CV outside the gallery',{...settings,cv:{path:'virtualGalleries/other/docs/0b6f3a3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b.pdf',name:'cv.pdf'}}],
+ ['checklist that is not a PDF',{...settings,checklist:{path:`virtualGalleries/${exid}/docs/0b6f3a3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b.png`,name:'list.png'}}],
+ ['CV with extra fields',{...settings,cv:{path:`virtualGalleries/${exid}/docs/0b6f3a3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b.pdf`,name:'cv.pdf',url:'https://evil.example'}}],
  ['oversized timestamp',{...settings,updatedAt:'x'.repeat(51)}],
  ['invalid timestamp',{...settings,updatedAt:'today'}],
 ];
 await expectStatus('virtual baked room setting allowed',200,saveGallery({...settings,bakedRoom:true}));
 await expectStatus('virtual English artist name allowed',200,saveGallery({...settings,artistNameEn:'Kang Rosa'}));
+await expectStatus('virtual CV and checklist allowed',200,saveGallery({...settings,cv:{path:`virtualGalleries/${exid}/docs/0b6f3a3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b.pdf`,name:'cv.pdf'},checklist:{path:`virtualGalleries/${exid}/docs/1b6f3a3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b.pdf`,name:'checklist.pdf'}}));
 for(const [label,data] of badSettings){
  await expectStatus(`virtual ${label}: clear fixture`,200,request(galleryPath,{method:'DELETE',auth:'owner'}));
  await expectStatus(`virtual ${label}: create denied`,403,saveGallery(data));
