@@ -8,12 +8,15 @@ import {bindTouchLook} from './virtual-input.js';
 import {QUALITY,deviceQuality,downgrade} from './virtual-quality.js';
 import {placeObjects,objectObstacles,resolveCollision} from './object-placement.js';
 import {buildObjectGroup,objectViewpoint} from './virtual-objects.js';
-import {buildFrame,buildPaperMount,buildClassicFrame,FRAME_LIP} from './virtual-frame.js';
+import {buildFrame,buildPaperMount,buildClassicFrame,FRAME_LIP,setFrameEnvironment} from './virtual-frame.js';
+import {contactShadow,galleryEnvironment,trackLights,titleWall,floorReflection,TRACK_OUT} from './virtual-details.js';
 import {openArtworkDetails,closeArtworkDetails,viewingDimensions} from './virtual-gallery-view.js';
 import {bakedRequest,buildBakedRoom,lightPool as wallLightPool} from './virtual-baked.js';
 const THREE=window.THREE,TWEEN=window.TWEEN;
 let artworksData=[],sourceWorks=[],obstacles=[],gallerySettings,quality='medium';
 let reelAssets=new Map(),artworkTextures=new Map(),baked=null;
+// How much each floor reflects the room: polished and satin floors more, oiled wood little.
+const FLOOR_REFLECTION={black:.3,white:.16,urethane:.22,'herringbone-wood':.12,wood:.08};
 let emptyArtwork;
     const TextureGenerator = {
       createSeamlessHerringbone: function(isWood = false) {
@@ -433,7 +436,7 @@ let emptyArtwork;
           context.fillRect(0,0,1,1);
         }
         const texture=new THREE.CanvasTexture(art.image.element||emptyArtwork);
-        texture.encoding=THREE.sRGBEncoding;
+        texture.encoding=THREE.sRGBEncoding;texture.anisotropy=Math.min(8,GalleryApp.renderer?.capabilities.getMaxAnisotropy()||1);
         artworkTextures.set(art.id,texture);
         return texture;
       }
@@ -531,12 +534,15 @@ let emptyArtwork;
         this.setupRenderer();
         this.setupScene();
         this.setupCamera();
-        // Preview: a room baked in Blender replaces the procedural room, its lights and the garden.
-        baked=bakedRequest(location.search,roomOf(gallerySettings).id,environmentOptions(gallerySettings).lighting);
-        if(baked)Object.assign(this.materials,buildBakedRoom(THREE,this.scene,this.renderer,baked));
+        // Reflections for metal frames and glass.
+        setFrameEnvironment(galleryEnvironment(THREE,this.renderer,environmentOptions(gallerySettings).lighting==='museum'));
+        // A room baked in Blender (when the gallery asks for it) replaces the procedural room, its lights and the garden.
+        baked=bakedRequest(location.search,roomOf(gallerySettings).id,environmentOptions(gallerySettings).lighting,{enabled:gallerySettings.bakedRoom===true,small:quality==='low'||matchMedia('(max-width:700px)').matches});
+        if(baked)Object.assign(this.materials,buildBakedRoom(THREE,this.scene,this.renderer,baked,{wallColor:gallerySettings.wallColor,brightness:gallerySettings.brightness}));
         else{this.setupLights();
         this.buildGalleryRoom();}
         if(baked){}else if(gallerySettings.outdoor)this.buildOutdoorGarden();else{const blank=new THREE.Mesh(new THREE.PlaneGeometry(18,5),new THREE.MeshStandardMaterial({color:0xf6f4ee,roughness:1}));blank.position.set(8.2,2.1,0);blank.rotation.y=-Math.PI/2;this.scene.add(blank);}
+        this.buildFloorReflection();
         this.buildArtworks();
         this.setupEvents();
 
@@ -546,6 +552,14 @@ let emptyArtwork;
         this.player.speed=gallerySettings.speed;
 
         this.animate();
+      },
+
+      // A blurred reflection in polished floors, where the device can afford a second, smaller render.
+      buildFloorReflection: function() {
+        const room=roomOf(gallerySettings),scale=quality==='high'?.5:quality==='medium'&&innerWidth>=1024?.35:0;
+        if(!scale)return;
+        this.floorReflection=floorReflection(THREE,room.w,room.d,{scale,strength:baked?.18:FLOOR_REFLECTION[gallerySettings.theme]??.12});
+        this.scene.add(this.floorReflection);
       },
 
       setupRenderer: function() {
@@ -899,6 +913,7 @@ let emptyArtwork;
       buildArtworks: function() {
         this.rebalanceArtworksOnWalls();
         this.clearArtworks();
+        const spots=[];
 
 
         artworksData.forEach((art, index) => {
@@ -992,6 +1007,9 @@ let emptyArtwork;
           }
           }
 
+          // The soft shadow the work casts on its wall (cut-out works keep only their own outline, so none).
+          if (shape !== 'free') group.add(contactShadow(THREE, w + mount.border, h + mount.border, mount.depth, {museum: environmentOptions(gallerySettings).lighting === 'museum', round: shape === 'circle'}));
+
           // 4. Detailed 3D Plaque Caption
           const plaqueTexture = TextureGenerator.createPlaqueTexture(art);
           // A 30 x 15 cm white wall label, flat on the wall beside the work's lower edge. It is drawn
@@ -1008,10 +1026,11 @@ let emptyArtwork;
           this.artworkObjects.push(group);
 
           // 5. Gallery Museum Track Spotlight (a baked room uses a pre-rendered light pool instead)
-          if(baked){group.add(wallLightPool(THREE,baked,w,h));return;}
           // The track light hangs 2.4 m out from the work's own wall, so it follows the room size.
           const out={front:[1,0],right:[0,1],left:[0,-1]}[art.wall]||[1,0];
-          const spotPos=[art.position[0]+out[0]*2.4,4.15,art.position[2]+out[1]*2.4];
+          const spotPos=[art.position[0]+out[0]*TRACK_OUT,4.15,art.position[2]+out[1]*TRACK_OUT];
+          spots.push({position:spotPos,target:art.position});
+          if(baked){group.add(wallLightPool(THREE,baked,w,h));return;}
 
           const {wallSpot}=lightingPreset(environmentOptions(gallerySettings).lighting,gallerySettings.outdoor);
           const spotLight = new THREE.SpotLight(wallSpot.color, wallSpot.intensity, 12, wallSpot.angle, wallSpot.penumbra, 1.2);
@@ -1025,8 +1044,31 @@ let emptyArtwork;
           this.scene.add(spotLight);
           this.spotlights.push(spotLight);
         });
+        this.buildTitleWall(spots);
+        // The ceiling track and a fixture for each light (the baked room has its rails baked in).
+        const room=roomOf(gallerySettings);
+        const fixtures=trackLights(THREE,room,spots,{rails:!baked,museum:environmentOptions(gallerySettings).lighting==='museum',beams:[-1,1].map(side=>({x:side*room.w/4,z:0,w:.35,d:room.d,bottom:4.2-.45}))});
+        this.scene.add(fixtures);this.artworkObjects.push(fixtures);
         this.buildObjects();
 
+      },
+
+      // The exhibition title in vinyl letters on the free wall by the entrance, lit like a work.
+      buildTitleWall: function(spots) {
+        const room=roomOf(gallerySettings),settings=gallerySettings,artist=settings.artistName&&!String(settings.title).includes(settings.artistName)?settings.artistName:'';
+        const lettering=titleWall(THREE,room,{title:settings.title,artist,wallColor:settings.wallColor});
+        if(!lettering)return;
+        // The baked room is unlit, so the letters show as if under their light, like the walls around them.
+        if(baked){const lit=new THREE.MeshBasicMaterial({map:lettering.material.map,transparent:true,depthWrite:false,toneMapped:false,color:baked.mode==='museum'?0xc8c4bc:0xe4e4e4});lettering.material.dispose();lettering.material=lit;}
+        const group=new THREE.Group(),{x,z}=lettering.position,width=lettering.geometry.parameters.width;
+        group.position.set(x,lettering.position.y,z+.047);lettering.position.set(0,0,-.047);group.add(lettering);
+        this.scene.add(group);this.artworkObjects.push(group);
+        const target=[x,group.position.y,z],spotPos=[x,4.15,z+TRACK_OUT];
+        spots.push({position:spotPos,target});
+        if(baked){const pool=wallLightPool(THREE,{...baked,light:'wide'},width*.7,width*.35);pool.position.z=-.0485;group.add(pool);return;}
+        const {wallSpot}=lightingPreset(environmentOptions(gallerySettings).lighting,gallerySettings.outdoor);
+        const light=new THREE.SpotLight(wallSpot.color,wallSpot.intensity*.8,12,wallSpot.angle,wallSpot.penumbra,1.2),aim=new THREE.Object3D();
+        light.position.set(...spotPos);aim.position.set(...target);this.scene.add(aim);light.target=aim;this.scene.add(light);this.spotlights.push(light);
       },
 
       setTheme: function(themeName) {
@@ -1069,6 +1111,8 @@ let emptyArtwork;
         }
 
         this.materials.floor.bumpMap=themeName==='urethane'?this.textures.floorUrethane:null;this.materials.floor.bumpScale=.00035;this.materials.floor.clearcoat=themeName==='urethane'?.28:.08;this.materials.floor.clearcoatRoughness=.36;
+        if(this.floorReflection&&!baked)this.floorReflection.material.uniforms.strength.value=FLOOR_REFLECTION[themeName]??.12;
+        if(this.materials.floor.map){this.materials.floor.map.anisotropy=Math.min(16,this.renderer.capabilities.getMaxAnisotropy());this.materials.floor.map.needsUpdate=true;}
         this.materials.floor.needsUpdate = true;
         this.materials.ceilingBeams.needsUpdate = true;
         this.materials.trim.needsUpdate = true;
@@ -1546,6 +1590,7 @@ function watchFrameRate(){
  const tick=()=>{if(GalleryApp.disposed)return;frames++;if(performance.now()-start<3000)return requestAnimationFrame(tick);
   if(document.hidden||frames/3>=40||quality==='low')return;
   quality=downgrade(quality);const level=QUALITY[quality];
+  if(GalleryApp.floorReflection)GalleryApp.floorReflection.userData.enabled=false,GalleryApp.floorReflection.visible=false;
   GalleryApp.renderer.setPixelRatio(Math.min(window.devicePixelRatio,level.pixelRatio));
   if(!level.shadows&&GalleryApp.renderer.shadowMap.enabled){GalleryApp.renderer.shadowMap.enabled=false;GalleryApp.scene.traverse(object=>{for(const material of [object.material].flat().filter(Boolean))material.needsUpdate=true;});}
  };
@@ -1593,7 +1638,7 @@ export function mountRoom(settings,works){
   for(const edge of texture.userData?.edgeMaps||[]){edge.image=texture.image;edge.needsUpdate=true;}
   texture.userData?.onReady?.(texture);
  }
- const stop=()=>{GalleryApp.disposed=true;cancelAnimationFrame(GalleryApp.animationFrame);TWEEN.removeAll();GalleryApp.outdoorEnvironment?.dispose();GalleryApp.scene.traverse(object=>{object.geometry?.dispose();for(const material of [object.material].flat().filter(Boolean)){for(const texture of new Set([material.map,material.bumpMap,material.emissiveMap].filter(Boolean)))texture.dispose();material.dispose();}});GalleryApp.renderer.dispose();};
+ const stop=()=>{GalleryApp.disposed=true;GalleryApp.floorReflection?.userData.dispose();cancelAnimationFrame(GalleryApp.animationFrame);TWEEN.removeAll();GalleryApp.outdoorEnvironment?.dispose();GalleryApp.scene.traverse(object=>{object.geometry?.dispose();for(const material of [object.material].flat().filter(Boolean)){for(const texture of new Set([material.map,material.bumpMap,material.emissiveMap].filter(Boolean)))texture.dispose();material.dispose();}});GalleryApp.renderer.dispose();};
  // Back/forward cache retains the live room; dispose only when leaving for good.
  window.addEventListener('pagehide',event=>{if(!event.persisted)stop();});
  for(const button of document.querySelectorAll('[data-wall]'))button.addEventListener('click',()=>{const view=wallViewpoint(button.dataset.wall,roomOf(gallerySettings));if(view)GalleryApp.goToWall(view);});

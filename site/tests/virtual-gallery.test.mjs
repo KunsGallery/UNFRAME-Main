@@ -315,3 +315,30 @@ test('classic frame edges fill each side with whole copies',async()=>{
  assert.equal(edgeRun(.2,.5238).length,1);
  assert.equal(artworkMount('classic-gold',3.5).border,.0792);
 });
+
+import {shadowShape,titleSpot,wrapText,mountHeight,TRACK_OUT} from '../js/virtual-details.js';
+test('works cast a soft shadow that drops further and softens the deeper they stand off the wall',()=>{
+ const slim=shadowShape(.004),deep=shadowShape(.06);
+ assert.ok(deep.offset>slim.offset&&deep.blur>slim.blur);
+ assert.ok(shadowShape(.04,true).strength>shadowShape(.04).strength,'the dark museum keeps shadows visible inside the light pools');
+});
+test('the title goes on the free wall by the entrance, clear of the hanging area',()=>{
+ for(const room of Object.values(ROOMS)){
+  const spot=titleSpot(room);
+  assert.ok(spot,room.id);
+  assert.ok(spot.x-spot.width/2>=room.wall/2,'clear of the works');
+  assert.ok(spot.x+spot.width/2<=room.w/2-.3,'clear of the window corner');
+  assert.ok(spot.z<0&&Math.abs(spot.z+room.d/2)<.01,'on the right-hand wall');
+ }
+ assert.equal(titleSpot({w:6,d:6,wall:5}),null,'no lettering when the works fill the wall');
+});
+test('title lines break between words and only split a word that is too long alone',()=>{
+ const measure=text=>text.length;
+ assert.deepEqual(wrapText(measure,'빛과 소리의 공간을 걷다',8),['빛과 소리의','공간을 걷다']);
+ assert.deepEqual(wrapText(measure,'Resonance',4),['Reso','nanc','e']);
+});
+test('track fixtures hang from the ceiling, or from a beam where the track runs into one',()=>{
+ const beams=[{x:-2.5,z:0,w:.35,d:8,bottom:3.75}];
+ assert.equal(mountHeight(-5+TRACK_OUT,1,beams),3.75);
+ assert.equal(mountHeight(0,1,beams),4.2);
+});

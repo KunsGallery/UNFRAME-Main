@@ -30,7 +30,13 @@ sh blender/bake_all.sh 256 4096
 
 `bake_all.sh` copies each bake into `site/assets/virtual/baked/<size>-<lighting>/` (room, garden
 ground and fence, tree cards, planting strips, panorama) and the `pool-*.png` into
-`site/assets/virtual/baked/pools/`. Preview with `?room=baked&light=frame|wide` on a gallery.
+`site/assets/virtual/baked/pools/`, and writes half-size `room-2k.jpg` and `garden-2k.jpg` for phones.
+A gallery shows the baked room when "고품질 공간" is ticked in its admin settings; `?room=baked` or
+`?room=live` forces either room for a preview, and `&light=frame|wide` picks the light pool style.
+
+The bake matches the web: works centred at 1.55 m, track rails and lights 2.4 m out from the hanging
+walls, and the walls exported as their own mesh (`Walls`), baked in warm white (general) or charcoal
+(museum) so the web can tint them to the gallery's wall colour.
 
 ## Picture frames
 

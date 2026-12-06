@@ -195,7 +195,7 @@ service cloud.firestore {
   function validVirtualGallery(data,exid) {
    return virtualId(exid)
     && data.keys().hasAll(['title','subtitle','published','theme','wallColor','brightness','speed','outdoor','showPrices','updatedAt'])
-    && data.keys().hasOnly(['title','subtitle','published','theme','wallColor','brightness','speed','outdoor','showPrices','updatedAt','exhibitionId','artistName','order','lighting','ceiling','artistEmail','artistNote','roomSize','titleEn','subtitleEn','artistNoteEn','previewImage'])
+    && data.keys().hasOnly(['title','subtitle','published','theme','wallColor','brightness','speed','outdoor','showPrices','updatedAt','exhibitionId','artistName','order','lighting','ceiling','artistEmail','artistNote','roomSize','titleEn','subtitleEn','artistNoteEn','previewImage','bakedRoom'])
     && (!('previewImage' in data) || validPreview(data.previewImage,'virtualGalleries',exid))
     && optText(data,'titleEn',200) && optText(data,'subtitleEn',1000) && optText(data,'artistNoteEn',600)
     && validVirtualAssociation(data,exid)
@@ -207,6 +207,7 @@ service cloud.firestore {
     && (!('artistEmail' in data) || (data.artistEmail is string && data.artistEmail.size()>0 && data.artistEmail.size()<=320))
     && (!('artistNote' in data) || (data.artistNote is string && data.artistNote.size()<=600))
     && (!('roomSize' in data) || data.roomSize in ['small','medium','large'])
+    && (!('bakedRoom' in data) || data.bakedRoom is bool)
     && data.wallColor is string && data.wallColor.matches('^#[0-9a-fA-F]{6}$')
     && data.brightness is number && data.brightness>=0.5 && data.brightness<=1.8
     && data.speed is number && data.speed>=1 && data.speed<=5

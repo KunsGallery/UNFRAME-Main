@@ -148,9 +148,11 @@ const badSettings=[
  ['bad theme',{...settings,theme:'unknown'}],
  ['bad color',{...settings,wallColor:'red'}],
  ['wrong boolean',{...settings,outdoor:'true'}],
+ ['wrong baked room type',{...settings,bakedRoom:'yes'}],
  ['oversized timestamp',{...settings,updatedAt:'x'.repeat(51)}],
  ['invalid timestamp',{...settings,updatedAt:'today'}],
 ];
+await expectStatus('virtual baked room setting allowed',200,saveGallery({...settings,bakedRoom:true}));
 for(const [label,data] of badSettings){
  await expectStatus(`virtual ${label}: clear fixture`,200,request(galleryPath,{method:'DELETE',auth:'owner'}));
  await expectStatus(`virtual ${label}: create denied`,403,saveGallery(data));

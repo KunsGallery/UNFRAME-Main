@@ -2,6 +2,7 @@
 // rings and fibres running along each bar, painted frames a faint grain under the paint, metal frames a
 // brushed finish. Floaters are slim L-mouldings with a dark shadow gap between the canvas and the frame.
 // Colours are sRGB; `rings` and `fibres` set how strongly each pattern shows.
+import {glassMaterial} from './virtual-details.js';
 export const FRAME_FINISH={
  black:{base:[30,30,31],grain:[58,56,53],rings:.35,fibres:.5,roughness:.45,metalness:0},
  white:{base:[240,238,233],grain:[212,206,195],rings:.35,fibres:.45,roughness:.5,metalness:0},
@@ -52,12 +53,25 @@ function grainCanvas(finish){
 const VENEER={wood:{file:'oak.webp',tint:0xffffff},'floater-wood':{file:'oak.webp',tint:0xffffff},walnut:{file:'walnut.webp',tint:0xc08d68}};
 export const FRAME_ASSETS='/assets/virtual/frames/';
 const materials=new Map();
+// Reflections: the gallery's environment (virtual-details.js galleryEnvironment), given to every frame
+// material at a strength for its finish: metal reflects fully, wood and paint a faint sheen.
+let environment=null;const reflective=new Map();
+export function reflect(material,intensity){
+ reflective.set(material,intensity);
+ if(environment){material.envMap=environment;material.envMapIntensity=intensity;material.needsUpdate=true;}
+ return material;
+}
+export function setFrameEnvironment(texture){
+ environment=texture;
+ for(const [material,intensity] of reflective){material.envMap=texture;material.envMapIntensity=intensity;material.needsUpdate=true;}
+}
+export const frameEnvironment=()=>environment;
 export function frameMaterial(THREE,style){
  if(materials.has(style))return materials.get(style);
  if(VENEER[style]){
   const {file,tint}=VENEER[style],map=new THREE.TextureLoader().load(FRAME_ASSETS+file);
   map.encoding=THREE.sRGBEncoding;map.wrapS=map.wrapT=THREE.RepeatWrapping;map.repeat.set(1/.8,1/.8);map.anisotropy=8;
-  const material=new THREE.MeshStandardMaterial({map,bumpMap:map,bumpScale:-.0004,color:tint,roughness:.55,metalness:0});
+  const material=reflect(new THREE.MeshStandardMaterial({map,bumpMap:map,bumpScale:-.0004,color:tint,roughness:.55,metalness:0}),.35);
   materials.set(style,material);
   return material;
  }
@@ -65,7 +79,7 @@ export function frameMaterial(THREE,style){
  const map=new THREE.CanvasTexture(canvas);map.encoding=THREE.sRGBEncoding;
  const bump=new THREE.CanvasTexture(canvas);
  for(const texture of [map,bump]){texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(1,4);texture.anisotropy=8;}
- const material=new THREE.MeshStandardMaterial({map,bumpMap:bump,bumpScale:-.0006,roughness:finish.roughness,metalness:finish.metalness});
+ const material=reflect(new THREE.MeshStandardMaterial({map,bumpMap:bump,bumpScale:-.0006,roughness:finish.roughness,metalness:finish.metalness}),finish.metalness>0?1:.35);
  materials.set(style,material);
  return material;
 }
@@ -136,7 +150,8 @@ export function buildPaperMount(THREE,mount,w,h,artMaterial){
   const plate=new THREE.MeshStandardMaterial({color:0xe6f0f2,transparent:true,opacity:.18,roughness:.05,depthWrite:false});
   for(const z of [.012,.0165]){const sheetOfAcrylic=new THREE.Mesh(new THREE.BoxGeometry(outerW,outerH,.004),plate);sheetOfAcrylic.position.z=z;sheetOfAcrylic.renderOrder=2;group.add(sheetOfAcrylic);}
   sheet.position.z=.0142;group.add(sheet);
-  const pin=new THREE.MeshStandardMaterial({color:0xbdbdb8,metalness:.7,roughness:.3}),inset=.022;
+  if(environment){const shine=new THREE.Mesh(new THREE.PlaneGeometry(outerW,outerH),glassMaterial(THREE,environment,.035));shine.position.z=.0187;shine.renderOrder=3;group.add(shine);}
+  const pin=reflect(new THREE.MeshStandardMaterial({color:0xbdbdb8,metalness:.7,roughness:.3}),1),inset=.022;
   for(const [sx,sy] of [[1,1],[-1,1],[1,-1],[-1,-1]]){
    const post=new THREE.Mesh(new THREE.CylinderGeometry(.011,.011,.024,24),pin);
    post.rotation.x=Math.PI/2;post.position.set(sx*(outerW/2-inset),sy*(outerH/2-inset),.012);post.castShadow=true;group.add(post);
@@ -145,6 +160,8 @@ export function buildPaperMount(THREE,mount,w,h,artMaterial){
  }
  const frame=buildFrame(THREE,paper==='paper-oak'?'wood':'black',outerW,outerH,moulding,depth);
  group.add(frame);
+ // The glass in the frame's rebate, just behind its front: a faint reflection of the room.
+ if(environment){const glass=new THREE.Mesh(new THREE.PlaneGeometry(outerW-2*moulding+.004,outerH-2*moulding+.004),glassMaterial(THREE,environment));glass.position.z=depth-.004;glass.renderOrder=3;group.add(glass);}
  const back=new THREE.Mesh(new THREE.PlaneGeometry(outerW,outerH),board(MAT_COLOR[paper]));back.position.z=.002;group.add(back);
  if(paper==='paper-float'){
   const shadow=new THREE.Mesh(new THREE.PlaneGeometry(w+.006,h+.006),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.16,depthWrite:false}));
@@ -175,7 +192,7 @@ function loadClassic(THREE){
   const find=name=>{let mesh=null;gltf.scene.traverse(node=>{if(node.isMesh&&!mesh&&(node.name.startsWith(name)||node.parent?.name.startsWith(name)))mesh=node;});return mesh;};
   const corner=find('frame-corner'),edge=find('frame-edge');
   // The scan's gold reads pale under the gallery lights; warm it a little.
-  for(const material of new Set([corner.material,edge.material]))material.color.setRGB(1,.9,.68);
+  for(const material of new Set([corner.material,edge.material])){material.color.setRGB(1,.9,.68);reflect(material,1);}
   resolve({corner,edge});
  },undefined,reject));
  return classicPieces;

@@ -2,7 +2,8 @@
 // the repository), shown unlit so phones draw it cheaply. Artwork lights are not baked into the room;
 // each work gets a pre-rendered light pool behind it, scaled to its size, so any upload is lit the same.
 // Every room size is baked twice: general lighting (also used for 'focused') and dark museum.
-// Preview only for now: ?room=baked[&light=frame|wide].
+// A gallery shows it when its settings say bakedRoom; ?room=baked or ?room=live overrides that for a
+// preview, and &light=frame|wide picks the pool style.
 const ROOMS_BAKED=new Set(['small','medium','large']);
 // 'frame' is a rectangular framing projector cut to the work, 'wide' a generous round pool.
 export const LIGHT_STYLES=['frame','wide'];
@@ -12,22 +13,33 @@ const POOLS='/assets/virtual/baked/pools/';
 const POOL_STRENGTH={general:{frame:.09,wide:.05},museum:{frame:.32,wide:.2}};
 const POOL_COLOR={general:[1,.9,.78],museum:[1,.82,.62]};
 
-export function bakedRequest(search,roomId,lighting){
- const params=new URLSearchParams(search);
- if(params.get('room')!=='baked'||!ROOMS_BAKED.has(roomId))return null;
+// The walls were baked in these colours; the web tints them to the gallery's colour relative to them.
+export const BAKED_WALL={general:'#f6f4ee',museum:'#3a3c3b'};
+export function bakedRequest(search,roomId,lighting,{enabled=false,small=false}={}){
+ const params=new URLSearchParams(search),room=params.get('room');
+ if(!(room==='baked'||enabled&&room!=='live')||!ROOMS_BAKED.has(roomId))return null;
  const light=params.get('light'),mode=lighting==='museum'?'museum':'general';
- return {base:`/assets/virtual/baked/${roomId}-${mode}/`,mode,light:LIGHT_STYLES.includes(light)?light:'frame'};
+ return {base:`/assets/virtual/baked/${roomId}-${mode}/`,mode,light:LIGHT_STYLES.includes(light)?light:'frame',small};
+}
+// The colour that turns a wall baked in BAKED_WALL[mode] into `wallColor` (linear ratio per channel).
+export function wallTint(THREE,mode,wallColor){
+ const from=new THREE.Color(BAKED_WALL[mode]).convertSRGBToLinear(),to=new THREE.Color(wallColor).convertSRGBToLinear();
+ return new THREE.Color(Math.min(6,to.r/from.r),Math.min(6,to.g/from.g),Math.min(6,to.b/from.b));
 }
 
-// Loads the shell (room.glb + room.jpg), the garden outside the window and what lies beyond it.
+// Loads the shell (room.glb + room.jpg), the garden outside the window and what lies beyond it. Phones
+// (`small`) load half-size lighting and panorama. The walls are their own mesh, tinted to `wallColor`;
+// `brightness` scales the room as the exposure does in the procedural room.
 // Returns stand-in materials so code that themes the procedural room keeps working.
-export function buildBakedRoom(THREE,scene,renderer,{base,mode}){
- const textures=new THREE.TextureLoader(),maxAniso=renderer.capabilities.getMaxAnisotropy();
- const lighting=textures.load(`${base}room.jpg`);
+export function buildBakedRoom(THREE,scene,renderer,{base,mode,small},{wallColor=BAKED_WALL[mode],brightness=1}={}){
+ const textures=new THREE.TextureLoader(),maxAniso=renderer.capabilities.getMaxAnisotropy(),size=small?'-2k':'';
+ const lighting=textures.load(`${base}room${size}.jpg`);
  lighting.encoding=THREE.sRGBEncoding;lighting.flipY=false;lighting.anisotropy=maxAniso;
  // The bake is a touch bright on screen next to the works, so the general room is dimmed slightly.
- const shell=new THREE.MeshBasicMaterial({map:lighting,toneMapped:false,color:mode==='museum'?0xffffff:0xe4e4e4});
- new THREE.GLTFLoader().load(`${base}room.glb`,gltf=>{gltf.scene.traverse(node=>{if(node.isMesh)node.material=shell;});scene.add(gltf.scene);});
+ const level=(mode==='museum'?1:.894)*brightness;
+ const shell=new THREE.MeshBasicMaterial({map:lighting,toneMapped:false,color:new THREE.Color(level,level,level)});
+ const walls=new THREE.MeshBasicMaterial({map:lighting,toneMapped:false,color:wallTint(THREE,mode,wallColor).multiplyScalar(level)});
+ new THREE.GLTFLoader().load(`${base}room.glb`,gltf=>{gltf.scene.traverse(node=>{if(node.isMesh)node.material=(node.name.startsWith('Walls')||node.parent?.name.startsWith('Walls'))?walls:shell;});scene.add(gltf.scene);});
  // The near garden is real: the gravel, curb, flower bed and fence (baked like the room), the trees as
  // crossed picture cards and the low planting as a front and a back strip, all placed from garden.json.
  const ground=textures.load(`${base}garden-ground.jpg`);
@@ -37,7 +49,7 @@ export function buildBakedRoom(THREE,scene,renderer,{base,mode}){
  fetch(`${base}garden.json`).then(response=>response.ok?response.json():null).then(data=>{if(data)scene.add(gardenPlants(THREE,textures,base,data));}).catch(()=>{});
  // Beyond the fence: sky, distant trees and buildings, rendered from the middle of the room at eye height
  // looking out of the window (+x), on a sphere just beyond the whole garden (it reaches about 20 m).
- const garden=textures.load(`${base}garden.jpg`);garden.encoding=THREE.sRGBEncoding;
+ const garden=textures.load(`${base}garden${size}.jpg`);garden.encoding=THREE.sRGBEncoding;
  const sky=new THREE.SphereGeometry(24,64,32);sky.scale(-1,1,1);
  const panorama=new THREE.Mesh(sky,new THREE.MeshBasicMaterial({map:garden,toneMapped:false,fog:false}));
  panorama.position.set(0,1.6,0);panorama.rotation.y=Math.PI;scene.add(panorama);
@@ -46,7 +58,9 @@ export function buildBakedRoom(THREE,scene,renderer,{base,mode}){
  scene.add(new THREE.AmbientLight(0xffffff,museum?.18:.7),new THREE.HemisphereLight(0xffffff,0x8a877f,museum?.08:.35));
  scene.fog=null;
  const stub=()=>new THREE.MeshStandardMaterial();
- return {walls:stub(),floor:stub(),trim:stub(),ceilingBeams:stub()};
+ // Setting the wall colour afterwards retints the baked walls.
+ const wallStub={color:{set:hex=>walls.color.copy(wallTint(THREE,mode,hex)).multiplyScalar(level)}};
+ return {walls:wallStub,floor:stub(),trim:stub(),ceilingBeams:stub()};
 }
 
 // Trees: two crossed cards each (front and side renders), merged into one mesh per picture. Low planting:

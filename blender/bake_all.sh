@@ -16,6 +16,8 @@ for room in small medium large; do
     site="../site/assets/virtual/baked/$room-$lighting"
     rm -rf "$site" && mkdir -p "$site"
     (cd "out/bake-$room-$lighting" && cp room.glb room.jpg garden.jpg garden.glb garden-ground.jpg garden.json card-*.webp strip-*.webp "../../$site/")
+    # Phones load half-size lighting and panorama.
+    sips -Z 2048 "$site/room.jpg" --out "$site/room-2k.jpg" >/dev/null && sips -Z 2048 "$site/garden.jpg" --out "$site/garden-2k.jpg" >/dev/null
   done
 done
 mkdir -p ../site/assets/virtual/baked/pools && cp out/bake-large-general/pool-*.png ../site/assets/virtual/baked/pools/

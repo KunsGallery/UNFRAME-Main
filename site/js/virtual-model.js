@@ -43,7 +43,8 @@ export function validateGallery(data,artworks=[]){
  if(data.roomSize!==undefined&&!Object.hasOwn(ROOMS,data.roomSize))throw new Error('공간 크기 설정을 확인해주세요.');
  if(data.artistNote!==undefined&&!bounded(data.artistNote,600))throw new Error('작가 소개는 600자 이내로 입력해주세요.');
  validateEnglish(data,{titleEn:200,subtitleEn:1000,artistNoteEn:600});
- if(['published','outdoor','showPrices'].some(key=>typeof data[key]!=='boolean'))throw new Error('게시 및 공간 설정을 확인해주세요.');
+ if(['published','outdoor','showPrices'].some(key=>typeof data[key]!=='boolean'))throw new Error('게시 및 공간 설정을 확인해주세요.')
+ if(data.bakedRoom!==undefined&&typeof data.bakedRoom!=='boolean')throw new Error('고품질 공간 설정을 확인해주세요.');
  if(data.published&&!artworks.length)throw new Error('공개하려면 작품을 한 점 이상 등록해주세요.');
  if(data.published)layoutArtworks(artworks,data.roomSize);
  placeObjects(artworks,data.roomSize);

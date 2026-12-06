@@ -131,7 +131,9 @@ def glass():
     nt.links.new(mix.outputs['Shader'], out.inputs['Surface'])
     return mat
 
-WALL = textured('Wall plaster', 'white_plaster_02', 2.5, tint=hex_rgb(data['wallColor']), rough=(0.75, 0.95), normal=0.25)
+# The web tints the baked walls to the gallery's colour relative to this one (virtual-baked.js BAKED_WALL).
+WALL_COLOR = OPTS.get('wall', '#3a3c3b' if MUSEUM else '#f6f4ee')
+WALL = textured('Wall plaster', 'white_plaster_02', 2.5, tint=hex_rgb(WALL_COLOR), rough=(0.75, 0.95), normal=0.25)
 if FLOOR_KIND == 'parquet':
     FLOOR = textured('Oak herringbone', 'herringbone_parquet', 2.0, rough=(0.22, 0.55), normal=0.5)
 else:
@@ -324,9 +326,9 @@ for art in data['artworks']:
     plane.rotation_quaternion = twist @ plane.rotation_quaternion
     plane.location = centre + normal * (depth + 0.002)
     plane.data.materials.append(mat)
-    # A track light on the ceiling aimed at the work, about 1.4m out from the wall.
-    spot_pos = centre + normal * 1.4
-    spot_pos.z = H - 0.35
+    # A track light on the ceiling aimed at the work, 2.4 m out from the wall (as on the web).
+    spot_pos = centre + normal * 2.4
+    spot_pos.z = 4.15
     beam = centre - spot_pos
     distance = beam.length
     warm = (1.0, 0.84, 0.66) if MUSEUM else (1.0, 0.9, 0.78)
@@ -359,10 +361,10 @@ for art in data['artworks']:
     label.z = 1.45
     box(f"Label {art['id']}", label, (abs(side.x) * 0.14 + abs(normal.x) * 0.004, abs(side.y) * 0.14 + abs(normal.y) * 0.004, 0.09), LABEL)
 
-# Continuous ceiling track rails 1.4m out from each hanging wall.
-tbox('Track front', (-W / 2 + 1.4, H - 0.02, 0), (0.04, 0.03, D * 0.9), DARK)
-tbox('Track right', (0, H - 0.02, -D / 2 + 1.4), (W * 0.85, 0.03, 0.04), DARK)
-tbox('Track left', (0, H - 0.02, D / 2 - 1.4), (W * 0.85, 0.03, 0.04), DARK)
+# Continuous ceiling track rails 2.4 m out from each hanging wall (virtual-details.js TRACK_OUT).
+tbox('Track front', (-W / 2 + 2.4, H - 0.02, 0), (0.04, 0.03, D * 0.9), DARK)
+tbox('Track right', (0, H - 0.02, -D / 2 + 2.4), (W * 0.85, 0.03, 0.04), DARK)
+tbox('Track left', (0, H - 0.02, D / 2 - 2.4), (W * 0.85, 0.03, 0.04), DARK)
 
 # ---------------------------------------------------------------- daylight and sky
 world = bpy.data.worlds.new('Garden')

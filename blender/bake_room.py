@@ -126,11 +126,24 @@ print('BAKED room', flush=True)
 denoise(bake_image)
 save_display(bake_image, os.path.join(OUT, 'room.jpg'))
 
-# Export the shell geometry with the bake UVs only; the web loads room.jpg itself.
-for slot in list(room.material_slots):
-    room.active_material_index = 0
-    bpy.ops.object.material_slot_remove()
+# Export the shell geometry with the bake UVs only; the web loads room.jpg itself. The walls are their own
+# object so the web can tint them to the gallery's wall colour.
 select_only([room], room)
+wall_slot = next(i for i, slot in enumerate(room.material_slots) if slot.material.name.startswith('Wall plaster'))
+bpy.ops.object.mode_set(mode='EDIT')
+bpy.ops.mesh.select_all(action='DESELECT')
+room.active_material_index = wall_slot
+bpy.ops.object.material_slot_select()
+bpy.ops.mesh.separate(type='SELECTED')
+bpy.ops.object.mode_set(mode='OBJECT')
+walls = next(obj for obj in bpy.context.selected_objects if obj is not room)
+walls.name = 'Walls'
+for obj in (room, walls):
+    for slot in list(obj.material_slots):
+        select_only([obj], obj)
+        obj.active_material_index = 0
+        bpy.ops.object.material_slot_remove()
+select_only([room, walls], room)
 bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, 'room.glb'), export_format='GLB', use_selection=True,
                           export_materials='NONE', export_normals=False, export_apply=True)
 print('EXPORTED room.glb', flush=True)
@@ -306,7 +319,7 @@ pools.collection.objects.link(wall)
 # No work hangs here: a frame's shadow would be baked into the pool at 1 x 1 m and show as a grey box
 # around works of other shapes. The work itself covers the middle of the pool on the web.
 frame_mesh = bpy.data.meshes.new('Pool frame')
-frame_mesh.from_pydata([(x, y, z) for x in (0, 0.035) for y in (-0.5, 0.5) for z in (1.5, 2.5)], [],
+frame_mesh.from_pydata([(x, y, z) for x in (0, 0.035) for y in (-0.5, 0.5) for z in (1.05, 2.05)], [],
                        [(0, 1, 3, 2), (4, 6, 7, 5), (0, 2, 6, 4), (1, 5, 7, 3), (0, 4, 5, 1), (2, 3, 7, 6)])
 frame = bpy.data.objects.new('Pool frame', frame_mesh)
 frame.visible_camera = False
@@ -314,13 +327,14 @@ frame.hide_render = True
 cam = bpy.data.objects.new('Pool camera', bpy.data.cameras.new('Pool camera'))
 cam.data.type = 'ORTHO'
 cam.data.ortho_scale = 4.0
-cam.location = (3, 0, 2.0)
+cam.location = (3, 0, 1.55)
 cam.rotation_euler = (math.radians(90), 0, math.radians(90))
 pools.collection.objects.link(cam)
 pools.camera = cam
 H = 4.2
-spot_pos = Vector((1.4, 0, H - 0.35))
-centre = Vector((0, 0, 2.0))
+# As on the web: works centred at 1.55 m, their track light 2.4 m out at 4.15 m.
+spot_pos = Vector((2.4, 0, 4.15))
+centre = Vector((0, 0, 1.55))
 beam = centre - spot_pos
 for style in ('frame', 'wide'):
     for obj in [o for o in pools.collection.objects if o.type == 'LIGHT']:
