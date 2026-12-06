@@ -8,7 +8,7 @@ import {bindTouchLook} from './virtual-input.js';
 import {QUALITY,deviceQuality,downgrade} from './virtual-quality.js';
 import {placeObjects,objectObstacles,resolveCollision} from './object-placement.js';
 import {buildObjectGroup,objectViewpoint} from './virtual-objects.js';
-import {buildFrame,buildPaperMount,FRAME_LIP} from './virtual-frame.js';
+import {buildFrame,buildPaperMount,buildClassicFrame,FRAME_LIP} from './virtual-frame.js';
 import {openArtworkDetails,closeArtworkDetails,viewingDimensions} from './virtual-gallery-view.js';
 import {bakedRequest,buildBakedRoom,lightPool as wallLightPool} from './virtual-baked.js';
 const THREE=window.THREE,TWEEN=window.TWEEN;
@@ -963,6 +963,10 @@ let emptyArtwork;
             frame.add(body);
             frame.traverse(node => { node.userData = { isArtwork: true, data: art, index: index }; });
             group.add(frame);
+          } else if (mount.classic) {
+            const frame = buildClassicFrame(THREE, w, h, canvasDepth);
+            frame.userData = { isArtwork: true, data: art, index: index };
+            group.add(frame);
           } else if (mount.framed) {
             const frame = buildFrame(THREE, art.frameStyle, w, h, frameWidthExtra / 2, frameDepth);
             frame.traverse(node => { node.userData = { isArtwork: true, data: art, index: index }; });
@@ -980,7 +984,7 @@ let emptyArtwork;
           // Canvas Painting
           const canvasGeo = new THREE.PlaneGeometry(w, h);
           const canvasMesh = new THREE.Mesh(canvasGeo, canvasMat);
-          canvasMesh.position.z = mount.floater ? frameDepth - FRAME_LIP / 2 + 0.001 : mount.framed ? frameDepth - FRAME_LIP : frameDepth+0.002;
+          canvasMesh.position.z = mount.classic ? canvasDepth + 0.0005 : mount.floater ? frameDepth - FRAME_LIP / 2 + 0.001 : mount.framed ? frameDepth - FRAME_LIP : frameDepth+0.002;
           canvasMesh.castShadow = true;
           canvasMesh.receiveShadow = true;
           canvasMesh.userData = { isArtwork: true, data: art, index: index };

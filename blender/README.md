@@ -31,3 +31,17 @@ sh blender/bake_all.sh 256 4096
 `bake_all.sh` copies each bake into `site/assets/virtual/baked/<size>-<lighting>/` (room, garden
 ground and fence, tree cards, planting strips, panorama) and the `pool-*.png` into
 `site/assets/virtual/baked/pools/`. Preview with `?room=baked&light=frame|wide` on a gallery.
+
+## Picture frames
+
+`slice_frame.py` turns a Poly Haven picture frame model into pieces the web fits round any artwork:
+a mirror-symmetric straight edge and a corner mitred from two lengths of it, in one GLB with a JSON of
+its sizes. The classic gold frame comes from "Fancy Picture Frame 01" (CC0):
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python blender/slice_frame.py -- \
+  blender/assets/polyhaven/fancy_picture_frame_01/fancy_picture_frame_01_2k.gltf site/assets/virtual/frames classic-gold 1024
+```
+
+The oak and walnut frame textures in `site/assets/virtual/frames/` are Poly Haven's `oak_veneer_01`
+(turned so the grain runs along u) and `american_walnut_veneer` (CC0), as 1024 px WebP.

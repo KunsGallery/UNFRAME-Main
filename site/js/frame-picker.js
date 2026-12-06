@@ -13,6 +13,7 @@ export const FRAME_NOTES={
  silver:'브러시드 실버 메탈 액자.',
  'floater-black':'캔버스와 액자 사이에 그림자 틈이 있어 작품이 떠 보이는 블랙 플로터 액자.',
  'floater-wood':'캔버스와 액자 사이에 그림자 틈이 있어 작품이 떠 보이는 오크 플로터 액자.',
+ 'classic-gold':'구슬 장식이 새겨진 클래식 골드 액자. 고전 회화나 유화에 어울립니다.',
  'paper-black':'종이 작품용. 매트(여백 판)를 두르고 얇은 블랙 액자에 넣습니다.',
  'paper-oak':'종이 작품용. 아이보리 매트를 두르고 얇은 오크 액자에 넣습니다.',
  'paper-float':'종이를 판 위에 띄워 가장자리와 그림자가 보이게 합니다. 종이 자체가 작품의 일부일 때 좋습니다.',
@@ -21,7 +22,7 @@ export const FRAME_NOTES={
 };
 const SWATCH={
  black:['#1e1e1f','#3a3936'],white:['#f2f0eb','#d6d1c6'],wood:['#b88353','#8a5a32'],walnut:['#6a442b','#3b2416'],
- gold:['#e2c27a','#9c7838'],silver:['#e4e5e4','#8e9090'],'floater-black':['#1a1a1b','#3a3936'],'floater-wood':['#b88353','#8a5a32']
+ gold:['#e2c27a','#9c7838'],silver:['#e4e5e4','#8e9090'],'floater-black':['#1a1a1b','#3a3936'],'classic-gold':['#d8b96a','#7e5e26'],'floater-wood':['#b88353','#8a5a32']
 };
 
 // A 60 x 60 drawing of the frame round a small landscape.
@@ -35,6 +36,7 @@ export function frameSwatch(frame){
   body=`<rect x="6" y="6" width="48" height="48" fill="${dark}"/><rect x="8" y="8" width="44" height="44" fill="${light===SWATCH.black[0]?'#f7f6f2':'#f1ece0'}"/><rect x="17" y="17" width="26" height="26" fill="none" stroke="#d6d0c4" stroke-width="1"/>${picture(18,18,24)}`;
  }else if(frame==='paper-float')body=`<rect x="6" y="6" width="48" height="48" fill="#1e1e1f"/><rect x="8" y="8" width="44" height="44" fill="#ebe8e1"/><rect x="18" y="18" width="26" height="26" fill="rgba(0,0,0,.18)"/>${picture(16,15,26)}`;
  else if(frame==='acrylic')body=`<rect x="7" y="7" width="46" height="46" fill="#e3ecef" stroke="#b9c8cd"/>${picture(15,15,30)}${[[11,11],[49,11],[11,49],[49,49]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="2.6" fill="#9a9a96"/>`).join('')}`;
+ else if(frame==='classic-gold')body=`<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e6c97c"/><stop offset="1" stop-color="#8a6a2c"/></linearGradient></defs><rect x="4" y="4" width="52" height="52" fill="url(#${id})"/><rect x="8.5" y="8.5" width="43" height="43" fill="none" stroke="#6e5220" stroke-width="1.6" stroke-dasharray="1.6 1.4"/><rect x="12" y="12" width="36" height="36" fill="#a8843c"/>${picture(13,13,34)}`;
  else{
   const [light,dark]=SWATCH[frame],floater=frame.startsWith('floater-'),border=floater?4:7,gap=floater?3:0,inner=6+border+gap;
   body=`<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${light}"/><stop offset="1" stop-color="${dark}"/></linearGradient></defs>`

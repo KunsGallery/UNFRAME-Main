@@ -121,6 +121,7 @@ await expectStatus('update artwork to black frame',200,saveArtwork(artwork));
 await expectStatus('update artwork',200,saveArtwork({...artwork,frame:'wood'}));
 await expectStatus('update artwork with a floater frame',200,saveArtwork({...artwork,frame:'floater-wood'}));
 await expectStatus('update artwork with a paper mount and mat',200,saveArtwork({...artwork,frame:'paper-float',mat:'wide'}));
+await expectStatus('update artwork with the classic gold frame',200,saveArtwork({...artwork,frame:'classic-gold'}));
 await expectStatus('reject an unknown mat width',403,saveArtwork({...artwork,frame:'paper-black',mat:'huge'}));
 await expectStatus('public published gallery',200,request(galleryPath,{auth:null}));
 await expectStatus('public published artwork',200,request(artworkPath,{auth:null}));

@@ -262,19 +262,24 @@ test('dark museum preset: dim room, warm narrow spots and floor light pools; oth
  assert.deepEqual([focused.ambient,focused.sun,focused.wallSpot.intensity,focused.objectSpot.intensity],[.24,.2,1.5,1.6]);
 });
 
-test('frames are four bars meeting around the opening',async()=>{
- const {frameBars,FRAME_FINISH}=await import('../js/virtual-frame.js');
- const bars=frameBars(.8,1);
- assert.deepEqual(bars.map(bar=>bar[0]),[.8,.8,1,1]);
- assert.deepEqual(bars.map(([,,x,y])=>[x,y]),[[0,.5],[0,-.5],[.4,0],[-.4,0]]);
- for(const style of ['black','white','wood'])assert.ok(FRAME_FINISH[style]);
+test('a swept moulding meets in exact mitres and never reaches past its outer edge',async()=>{
+ const {mouldingProfile,sweptMoulding}=await import('../js/virtual-frame.js');
+ const THREE=await fakeThree();
+ const border=.025,depth=.047,profile=mouldingProfile(border,depth,{r:.0025,R:.005});
+ assert.deepEqual(profile[0],[0,0]);assert.deepEqual(profile.at(-1),[border,0]);
+ for(const [d,z] of profile){assert.ok(d>=-1e-9&&d<=border+1e-9);assert.ok(z>=-1e-9&&z<=depth+1e-9);}
+ const geometry=sweptMoulding(THREE,.8,1,profile),p=geometry.attributes.position.array;
+ let maxX=0,maxY=0;for(let i=0;i<p.length;i+=3){maxX=Math.max(maxX,Math.abs(p[i]));maxY=Math.max(maxY,Math.abs(p[i+1]));}
+ assert.ok(Math.abs(maxX-(.4+border))<1e-6&&Math.abs(maxY-(.5+border))<1e-6);
+ // Every vertex lies on a mitre line or along a side: at a corner, |x|-w/2 equals |y|-h/2.
+ for(let i=0;i<p.length;i+=6){const dx=Math.abs(p[i])-.4,dy=Math.abs(p[i+1])-.5;assert.ok(Math.abs(dx-dy)<1e-6);}
 });
 
 test('every frame has a finish, a preview and a note',async()=>{
  const {FRAME_FINISH,grainAt}=await import('../js/virtual-frame.js');
  const {frameSwatch,FRAME_NOTES}=await import('../js/frame-picker.js');
  const {FRAMES,FRAMED}=await import('../js/virtual-model.js');
- for(const frame of FRAMED)assert.ok(FRAME_FINISH[frame],frame);
+ for(const frame of FRAMED.filter(frame=>frame!=='classic-gold'))assert.ok(FRAME_FINISH[frame],frame);
  for(const frame of Object.keys(FRAMES)){assert.match(frameSwatch(frame),/^<svg/);assert.ok(FRAME_NOTES[frame],frame);}
  for(const [x,y] of [[0,0],[300,17],[1023,255]]){const value=grainAt(FRAME_FINISH.wood,x,y);assert.ok(value>=0&&value<=1);}
 });
@@ -292,4 +297,21 @@ test('paper mounts size the mat and frame round the sheet',()=>{
  assert.throws(()=>validateArtwork({...art,mat:'huge'}));
  const [placed]=layoutArtworks([{...art,widthCm:40,heightCm:50}]);
  assert.ok(placed.position);
+});
+
+// A stand-in for the bits of three.js the frame geometry uses, so it can be checked without WebGL.
+async function fakeThree(){
+ class Attribute{constructor(array,size){this.array=Float32Array.from(array);this.itemSize=size;}}
+ class BufferGeometry{constructor(){this.attributes={};}setAttribute(name,value){this.attributes[name]=value;}setIndex(index){this.index=index;}computeVertexNormals(){}}
+ return {BufferGeometry,Float32BufferAttribute:Attribute};
+}
+
+test('classic frame edges fill each side with whole copies',async()=>{
+ const {edgeRun}=await import('../js/virtual-frame.js');
+ const run=edgeRun(1.2,.5238);
+ assert.equal(run.length,2);
+ assert.ok(Math.abs(run[0][0]+.3)<1e-9&&Math.abs(run[1][0]-.3)<1e-9);
+ assert.ok(run.every(([,stretch])=>Math.abs(stretch-.6/.5238)<1e-9));
+ assert.equal(edgeRun(.2,.5238).length,1);
+ assert.equal(artworkMount('classic-gold',3.5).border,.0792);
 });

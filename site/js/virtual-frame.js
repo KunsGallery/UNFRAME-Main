@@ -15,11 +15,6 @@ export const FRAME_FINISH={
 // How far the work's face sits behind the front of a frame.
 export const FRAME_LIP=.008;
 
-// The four bars as [length of the inner edge, rotation, x, y] for a w x h opening.
-export function frameBars(w,h){
- return [[w,0,0,h/2],[w,Math.PI,0,-h/2],[h,-Math.PI/2,w/2,0],[h,Math.PI/2,-w/2,0]];
-}
-
 // Smooth value noise from a fixed hash, so every frame of a finish looks the same on every visit.
 function hash(x,y){const n=Math.sin(x*127.1+y*311.7)*43758.5453;return n-Math.floor(n);}
 function noise(x,y){
@@ -52,9 +47,20 @@ function grainCanvas(finish){
  return canvas;
 }
 
+// Oak and walnut use photographed veneer (Poly Haven, CC0) with the grain turned to run along u; one
+// picture covers 80 x 80 cm. Walnut is tinted warmer than the photo.
+const VENEER={wood:{file:'oak.webp',tint:0xffffff},'floater-wood':{file:'oak.webp',tint:0xffffff},walnut:{file:'walnut.webp',tint:0xc08d68}};
+export const FRAME_ASSETS='/assets/virtual/frames/';
 const materials=new Map();
 export function frameMaterial(THREE,style){
  if(materials.has(style))return materials.get(style);
+ if(VENEER[style]){
+  const {file,tint}=VENEER[style],map=new THREE.TextureLoader().load(FRAME_ASSETS+file);
+  map.encoding=THREE.sRGBEncoding;map.wrapS=map.wrapT=THREE.RepeatWrapping;map.repeat.set(1/.8,1/.8);map.anisotropy=8;
+  const material=new THREE.MeshStandardMaterial({map,bumpMap:map,bumpScale:-.0004,color:tint,roughness:.55,metalness:0});
+  materials.set(style,material);
+  return material;
+ }
  const finish=FRAME_FINISH[style]||FRAME_FINISH.black,canvas=grainCanvas(finish);
  const map=new THREE.CanvasTexture(canvas);map.encoding=THREE.sRGBEncoding;
  const bump=new THREE.CanvasTexture(canvas);
@@ -64,20 +70,49 @@ export function frameMaterial(THREE,style){
  return material;
 }
 
-// The frame as a group whose back sits at z = 0, around a w x h opening. Each bar is a mitred trapezoid
-// `border` wide, extruded to `depth` with a 3 mm rounded edge so it catches the light like a moulding.
-// With `tray`, a dark backing fills the opening (the shadow gap of a floater).
-export function buildFrame(THREE,style,w,h,border,depth,{tray=false,material=frameMaterial(THREE,style)}={}){
- const group=new THREE.Group(),edge=Math.min(.003,border/4,depth/4);
- for(const [length,turn,x,y] of frameBars(w,h)){
-  const shape=new THREE.Shape();
-  shape.moveTo(-length/2+edge,edge);shape.lineTo(length/2-edge,edge);
-  shape.lineTo(length/2+border-edge,border-edge);shape.lineTo(-length/2-border+edge,border-edge);shape.closePath();
-  const geometry=new THREE.ExtrudeGeometry(shape,{depth:depth-2*edge,bevelEnabled:true,bevelThickness:edge,bevelSize:edge,bevelSegments:2,curveSegments:1});
-  const bar=new THREE.Mesh(geometry,material);
-  bar.rotation.z=turn;bar.position.set(x,y,edge);bar.castShadow=true;bar.receiveShadow=true;
-  group.add(bar);
+// A moulding's cross-section as [outward offset from the inner edge, height off the wall] points, from
+// the inner edge at the back, over the front, down to the outer edge. The front edges are rounded with
+// radius r (inner) and R (outer); a repeated point makes a sharp crease.
+export function mouldingProfile(border,depth,{r=.0025,R=r,bevel=false}={}){
+ if(bevel)return [[0,0],[0,0],[depth,depth],[depth,depth],[border,depth],[border,depth],[border,0]];
+ const arc=(cx,cz,radius,from,to)=>Array.from({length:5},(_,i)=>{const a=from+(to-from)*i/4;return [cx+radius*Math.cos(a),cz+radius*Math.sin(a)];});
+ return [[0,0],[0,0],...arc(r,depth-r,r,Math.PI,Math.PI/2),...arc(border-R,depth-R,R,Math.PI/2,0),[border,0]];
+}
+
+// The moulding swept once round a w x h opening. Every profile point traces its own rectangle, so the
+// four sides meet in exact 45-degree mitres with nothing poking past the corners. u runs along each side
+// and v across the profile, both in metres, so wood grain follows each side like real cut moulding.
+export function sweptMoulding(THREE,w,h,profile){
+ const positions=[],uvs=[],index=[],lengths=[0];
+ for(let i=1;i<profile.length;i++)lengths.push(lengths[i-1]+Math.hypot(profile[i][0]-profile[i-1][0],profile[i][1]-profile[i-1][1]));
+ // Corners clockwise from the top left, as seen from the front.
+ const corners=d=>[[-w/2-d,h/2+d],[w/2+d,h/2+d],[w/2+d,-h/2-d],[-w/2-d,-h/2-d]];
+ for(let side=0;side<4;side++){
+  const base=positions.length/3,horizontal=side%2===0;
+  profile.forEach(([d,z],i)=>{
+   const c=corners(d),[ax,ay]=c[side],[bx,by]=c[(side+1)%4],half=(horizontal?w:h)/2+d;
+   positions.push(ax,ay,z,bx,by,z);uvs.push(-half,lengths[i],half,lengths[i]);
+  });
+  for(let i=0;i<profile.length-1;i++){const a=base+2*i,b=a+1,c=a+3,d=a+2;index.push(a,b,c,a,c,d);}
  }
+ const geometry=new THREE.BufferGeometry();
+ geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+ geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+ geometry.setIndex(index);geometry.computeVertexNormals();
+ return geometry;
+}
+
+// Profiles per frame: painted and metal frames have a crisp 2.5 mm round-over, wood a softer outer edge,
+// floaters a fine 1.5 mm edge on their slim lip.
+const PROFILE_SHAPE={wood:{r:.002,R:.005},walnut:{r:.002,R:.005},'floater-black':{r:.0015},'floater-wood':{r:.0015,R:.003}};
+
+// The frame as a group whose back sits at z = 0, round a w x h opening, `border` wide and `depth` deep.
+// With `tray`, a dark backing fills the opening (the shadow gap of a floater).
+export function buildFrame(THREE,style,w,h,border,depth,{tray=false,material=frameMaterial(THREE,style),profile}={}){
+ const group=new THREE.Group(),shape=PROFILE_SHAPE[style]||{};
+ const r=Math.min(shape.r??.0025,border/3,depth/3),R=Math.min(shape.R??r,border/3,depth/3);
+ const moulding=new THREE.Mesh(sweptMoulding(THREE,w,h,profile||mouldingProfile(border,depth,{r,R})),material);
+ moulding.castShadow=true;moulding.receiveShadow=true;group.add(moulding);
  if(tray){
   const back=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({color:0x111112,roughness:.9}));
   back.position.z=.002;group.add(back);
@@ -119,10 +154,59 @@ export function buildPaperMount(THREE,mount,w,h,artMaterial){
   return group;
  }
  if(mat>0){
-  const matBoard=buildFrame(THREE,null,w,h,mat,.004,{material:board(MAT_COLOR[paper])});
+  const matBoard=buildFrame(THREE,null,w,h,mat,.004,{material:board(MAT_COLOR[paper]),profile:mouldingProfile(mat,.004,{bevel:true})});
   matBoard.position.z=depth-.012;group.add(matBoard);
   sheet.position.z=depth-.0115;
  }else sheet.position.z=depth-.008;
  group.add(sheet);
+ return group;
+}
+
+// The classic gold frame: Poly Haven's "Fancy Picture Frame 01" (CC0), cut by blender/slice_frame.py into
+// a mirror-symmetric straight edge and a corner mitred from two lengths of it (see classic-gold.json). The
+// corner is turned for each corner; the edge is repeated along each side, stretched slightly so a whole
+// number of copies fills it. Depth is remapped so the canvas plane of
+// the model lands on the face of a canvas `canvasDepth` deep: what lies behind it stretches, the carved
+// front keeps its shape.
+export const CLASSIC={moulding:.0396,edge:.5238,depth:.02,canvas:.0047};
+let classicPieces=null;
+function loadClassic(THREE){
+ classicPieces??=new Promise((resolve,reject)=>new THREE.GLTFLoader().load(FRAME_ASSETS+'classic-gold.glb',gltf=>{
+  const find=name=>{let mesh=null;gltf.scene.traverse(node=>{if(node.isMesh&&!mesh&&(node.name.startsWith(name)||node.parent?.name.startsWith(name)))mesh=node;});return mesh;};
+  const corner=find('frame-corner'),edge=find('frame-edge');
+  // The scan's gold reads pale under the gallery lights; warm it a little.
+  for(const material of new Set([corner.material,edge.material]))material.color.setRGB(1,.9,.68);
+  resolve({corner,edge});
+ },undefined,reject));
+ return classicPieces;
+}
+// Where a run of `length` metres of side is covered by copies of an edge `edge` long: [centre, x scale].
+// The edge is mirror-symmetric, so copies meet end to end without a seam.
+export function edgeRun(length,edge){
+ const count=Math.max(1,Math.round(length/edge)),size=length/count;
+ return Array.from({length:count},(_,k)=>[-length/2+size*(k+.5),size/edge]);
+}
+function deepen(geometry,canvasDepth){
+ const result=geometry.clone(),p=result.attributes.position,scale=canvasDepth/CLASSIC.canvas;
+ for(let i=0;i<p.count;i++){const z=p.getZ(i);p.setZ(i,z<=CLASSIC.canvas?z*scale:canvasDepth+z-CLASSIC.canvas);}
+ result.computeBoundingSphere();
+ return result;
+}
+export function buildClassicFrame(THREE,w,h,canvasDepth){
+ const group=new THREE.Group();
+ loadClassic(THREE).then(({corner,edge})=>{
+  const cornerGeometry=deepen(corner.geometry,canvasDepth),edgeGeometry=deepen(edge.geometry,canvasDepth);
+  const add=(geometry,material,x,y,turn,stretch=1)=>{
+   const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,0);mesh.rotation.z=turn;mesh.scale.x=stretch;
+   mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData={...group.userData};group.add(mesh);
+  };
+  // Corners: top right as cut, then turned a quarter at a time.
+  [[w/2,h/2,0],[-w/2,h/2,Math.PI/2],[-w/2,-h/2,Math.PI],[w/2,-h/2,-Math.PI/2]].forEach(([x,y,turn])=>add(cornerGeometry,corner.material,x,y,turn));
+  for(const [centre,stretch] of edgeRun(w,CLASSIC.edge)){add(edgeGeometry,edge.material,centre,h/2,0,stretch);add(edgeGeometry,edge.material,-centre,-h/2,Math.PI,stretch);}
+  for(const [centre,stretch] of edgeRun(h,CLASSIC.edge)){add(edgeGeometry,edge.material,w/2,-centre,-Math.PI/2,stretch);add(edgeGeometry,edge.material,-w/2,centre,Math.PI/2,stretch);}
+ }).catch(()=>{
+  // Without the model, fall back to a plain gold moulding of the same size.
+  group.add(buildFrame(THREE,'gold',w,h,CLASSIC.moulding,canvasDepth+CLASSIC.depth-CLASSIC.canvas));
+ });
  return group;
 }

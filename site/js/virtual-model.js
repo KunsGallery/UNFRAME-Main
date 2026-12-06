@@ -1,12 +1,12 @@
 export const THEMES={white:'화이트',black:'블랙 헤링본','herringbone-wood':'우드 헤링본',wood:'내추럴 우드',urethane:'새틴 우레탄'};
 export const WALLS={front:'전면 벽',right:'우측 벽',left:'좌측 벽'};
-export const FRAMES={canvas:'캔버스 (테두리 없음)',black:'블랙 액자',white:'화이트 액자',wood:'오크 우드 액자',walnut:'월넛 우드 액자',gold:'골드 메탈 액자',silver:'실버 메탈 액자','floater-black':'블랙 플로터 액자','floater-wood':'오크 플로터 액자','paper-black':'매트 액자 · 블랙','paper-oak':'매트 액자 · 오크','paper-float':'플로트 마운트','acrylic':'아크릴 샌드위치',none:'프레임 없음 (종이)'};
+export const FRAMES={canvas:'캔버스 (테두리 없음)',black:'블랙 액자',white:'화이트 액자',wood:'오크 우드 액자',walnut:'월넛 우드 액자',gold:'골드 메탈 액자',silver:'실버 메탈 액자','floater-black':'블랙 플로터 액자','floater-wood':'오크 플로터 액자','classic-gold':'클래식 골드 액자','paper-black':'매트 액자 · 블랙','paper-oak':'매트 액자 · 오크','paper-float':'플로트 마운트','acrylic':'아크릴 샌드위치',none:'프레임 없음 (종이)'};
 // Mounts for works on paper. The mat is the board round the paper: none, or 4, 7 or 10 cm wide.
 export const PAPER_FRAMES=['paper-black','paper-oak','paper-float','acrylic'];
 export const MATS={none:'매트 없음',narrow:'좁게 (4cm)',medium:'중간 (7cm)',wide:'넓게 (10cm)'};
 export const MAT_WIDTH={none:0,narrow:.04,medium:.07,wide:.1};
 // Frames that wrap the work in a moulding; floaters leave a shadow gap between the canvas and the frame.
-export const FRAMED=['black','white','wood','walnut','gold','silver','floater-black','floater-wood'];
+export const FRAMED=['black','white','wood','walnut','gold','silver','floater-black','floater-wood','classic-gold'];
 export const isFloater=frame=>String(frame).startsWith('floater-');
 export const LIGHTING={general:'전체 조명',focused:'작품 중심 조명',museum:'다크 뮤지엄'};
 // Picking 다크 뮤지엄 the first time fills these; the staff or artist may change them afterwards.
@@ -93,6 +93,8 @@ export function artworkMount(frame,thickness=3.5,mat='medium'){
  // A frame wraps the canvas: a 2.5 cm moulding on each side, as deep as the canvas plus a 1.2 cm lip.
  // A floater is a slimmer 1.2 cm L-moulding with an 8 mm shadow gap round the canvas, 8 mm deeper than it.
  if(floater)return {framed,floater,gap:.008,border:.04,depth:thickness/100+.008};
+ // The classic frame is a carved 4 cm moulding (Poly Haven model) standing 1.53 cm proud of the canvas.
+ if(frame==='classic-gold')return {framed,floater,classic:true,gap:0,border:.0792,depth:thickness/100+.0153};
  return {framed,floater,gap:0,border:framed?.05:0,depth:framed?thickness/100+.012:frame==='canvas'?thickness/100:.004};
 }
 // Centimetres become metres without scaling. Reflow actual footprints and reject
