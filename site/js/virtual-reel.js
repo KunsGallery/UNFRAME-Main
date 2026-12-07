@@ -10,6 +10,8 @@ import {brollSheet,brollShot,brollView,lightsLevel,shutterTimes,viewSpeed} from 
 
 // A 30 second 9:16 promotional reel recorded from the saved gallery. Staff-only, so the copy is
 // Korean like the admin. Shots: 0–5s intro, 5–26s the chosen works (up to five) in order, 26–30s end card.
+// The soundtrack as the frame-by-frame encoder takes it: 48 kHz stereo.
+const MIX={sampleRate:48000,numberOfChannels:2};
 export const REEL_DURATION=30,REEL_TRANSITION=1.4,REEL_MAX_WORKS=5;
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
@@ -206,9 +208,9 @@ export function openReelStudio({room,artworks,exhibition,settings,galleryId=''})
  const dialog=document.createElement('dialog');dialog.className='reel-dialog';dialog.setAttribute('aria-labelledby','reel-heading');
  const date=exhibition.startDate&&exhibition.endDate?`${exhibition.startDate.replaceAll('-','.')} — ${exhibition.endDate.replaceAll('-','.')}`:'';
  const supported=window.MediaRecorder?mimeType():'',format=supported?formatInfo(supported):null;
- const formatNote=!supported?'이 브라우저는 영상 저장을 지원하지 않습니다. 최신 크롬이나 사파리에서 만들어주세요.':format.instagram?'MP4로 저장되어 인스타그램에 바로 올릴 수 있습니다.':'이 브라우저는 WebM으로만 저장합니다. 인스타그램에 올리려면 최신 크롬이나 사파리에서 만들거나 MP4로 변환해주세요.';
+ const formatNote=!supported?'이 브라우저는 영상 저장을 지원하지 않습니다. 최신 크롬, 파이어폭스나 사파리에서 만들어주세요.':format.instagram?'MP4로 저장되어 인스타그램에 바로 올릴 수 있습니다.':'이 브라우저는 WebM으로만 저장합니다. 인스타그램에 올리려면 최신 크롬이나 사파리에서 만들거나 MP4로 변환해주세요.';
  const LIVE_NOTE=' 이 브라우저는 화면을 재생하며 촬영하므로 촬영 중에는 이 화면을 열어두세요.';
- dialog.innerHTML=`<div class="reel-shell"><header class="reel-head"><div><span>UNFRAME / VIRTUAL GALLERY</span><h2 id="reel-heading">전시 릴스 만들기</h2><p data-lead>저장된 갤러리로 30초 영상을 만듭니다.</p></div><button type="button" data-close aria-label="릴스 제작 닫기">닫기 ×</button></header><div class="reel-body"><div class="reel-preview"><canvas width="360" height="640" aria-label="릴스 미리보기"></canvas><p data-preview-label>작품을 선택하고 미리보기를 시작하세요.</p></div><div class="reel-settings"><label>영상 종류<select data-mode><option value="reel">릴스 · 30초 · 세로 (인스타그램)</option><option value="tour">투어 영상 · 약 50초 · 가로 (유튜브 · 홈페이지)</option></select></label><label class="reel-check" data-vertical-wrap hidden><input type="checkbox" data-vertical> 세로로 만들기</label><label>전시 제목<input data-title maxlength="100" value="${e(exhibition.title||settings.title||'')}"></label><label>소개 문구 <small>선택</small><input data-subtitle maxlength="100" value="${e(settings.artistName||'')}"></label><label>전시 기간 <small>선택</small><input data-dates maxlength="100" value="${e(date)}"></label><label data-style-wrap>촬영 스타일<select data-style><option value="auto">자동 · 작가마다 다르게</option>${Object.entries(REEL_STYLES).map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select><small data-style-note></small></label><label class="reel-check"><input type="checkbox" data-details> 작품 연도·재료 표시</label><label class="reel-check"><input type="checkbox" data-film checked> 필름 톤 (비네팅 · 그레인)</label><fieldset class="reel-music"><legend>음악 <small>선택</small></legend><select data-music aria-label="음악"><option value="">음악 없음</option><optgroup label="UP 곡 · 언프레임 발행" data-up></optgroup><option value="file">내 음악 파일 올리기…</option></select><input type="file" data-music-file accept="audio/*" hidden><canvas data-wave width="640" height="72" hidden aria-label="음악 파형 · 눌러서 시작점 바꾸기"></canvas><label class="reel-check"><input type="checkbox" data-beat checked> 박자에 맞춰 장면 바꾸기</label><p data-music-info>시중 음원은 인스타그램에서 음소거될 수 있습니다. UP 곡이나 사용 허락을 받은 곡을 쓰세요.</p></fieldset><fieldset><legend>영상에 담을 작품</legend><p data-max>최대 ${REEL_MAX_WORKS}점 · 선택 순서대로 촬영합니다.</p><div data-works>${artworks.map((art,i)=>`<label class="reel-work"><input type="checkbox" value="${e(art.id)}" ${i<3?'checked':''}><span>${e(art.title||'제목 없음')}<small>${e(art.artist||'')}</small></span></label>`).join('')}</div><ol class="reel-order" data-order aria-label="촬영 순서"></ol></fieldset><label>영상 크기<select data-size><option value="720">720 × 1280 · 권장</option><option value="1080">1080 × 1920 · 고화질</option></select></label><p class="reel-note"><span data-format-note>${formatNote}${supported?LIVE_NOTE:''}</span> 음악을 고르지 않으면 소리 없이 저장됩니다(인스타그램에서 추가할 수 있습니다). 다크 뮤지엄 조명 갤러리에서 찍으면 더 고급스럽게 나옵니다.</p><div class="reel-actions"><button type="button" data-preview>미리보기</button><button type="button" data-record ${supported||window.VideoEncoder?'':'disabled'}>영상 만들기</button><button type="button" data-cancel hidden>취소</button><a data-download hidden>영상 다운로드</a></div><progress data-progress max="30" value="0" aria-label="촬영 진행률"></progress><p class="reel-status" role="status" aria-live="polite" data-status></p><video data-video controls playsinline hidden></video></div></div></div>`;
+ dialog.innerHTML=`<div class="reel-shell"><header class="reel-head"><div><span>UNFRAME / VIRTUAL GALLERY</span><h2 id="reel-heading">전시 릴스 만들기</h2><p data-lead>저장된 갤러리로 30초 영상을 만듭니다.</p></div><button type="button" data-close aria-label="릴스 제작 닫기">닫기 ×</button></header><div class="reel-body"><div class="reel-preview"><canvas width="360" height="640" aria-label="릴스 미리보기"></canvas><p data-preview-label>작품을 선택하고 미리보기를 시작하세요.</p></div><div class="reel-settings"><label>영상 종류<select data-mode><option value="reel">릴스 · 30초 · 세로 (인스타그램)</option><option value="tour">투어 영상 · 약 50초 · 가로 (유튜브 · 홈페이지)</option></select></label><label class="reel-check" data-vertical-wrap hidden><input type="checkbox" data-vertical> 세로로 만들기</label><label>전시 제목<input data-title maxlength="100" value="${e(exhibition.title||settings.title||'')}"></label><label>소개 문구 <small>선택</small><input data-subtitle maxlength="100" value="${e(settings.artistName||'')}"></label><label>전시 기간 <small>선택</small><input data-dates maxlength="100" value="${e(date)}"></label><label data-style-wrap>촬영 스타일<select data-style><option value="auto">자동 · 작가마다 다르게</option>${Object.entries(REEL_STYLES).map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select><small data-style-note></small></label><label class="reel-check"><input type="checkbox" data-details> 작품 연도·재료 표시</label><label class="reel-check"><input type="checkbox" data-film checked> 필름 톤 (비네팅 · 그레인)</label><fieldset class="reel-music"><legend>음악 <small>선택</small></legend><select data-music aria-label="음악"><option value="">음악 없음</option><optgroup label="UP 곡 · 언프레임 발행" data-up></optgroup><option value="file">내 음악 파일 올리기…</option></select><input type="file" data-music-file accept="audio/*" hidden><canvas data-wave width="640" height="72" hidden aria-label="음악 파형 · 눌러서 시작점 바꾸기"></canvas><label class="reel-check"><input type="checkbox" data-beat checked> 박자에 맞춰 장면 바꾸기</label><p data-music-info>시중 음원은 인스타그램에서 음소거될 수 있습니다. UP 곡이나 사용 허락을 받은 곡을 쓰세요.</p></fieldset><fieldset><legend>영상에 담을 작품</legend><p data-max>최대 ${REEL_MAX_WORKS}점 · 선택 순서대로 촬영합니다.</p><div data-works>${artworks.map((art,i)=>`<label class="reel-work"><input type="checkbox" value="${e(art.id)}" ${i<3?'checked':''}><span>${e(art.title||'제목 없음')}<small>${e(art.artist||'')}</small></span></label>`).join('')}</div><ol class="reel-order" data-order aria-label="촬영 순서"></ol></fieldset><label>영상 크기<select data-size><option value="720">720 × 1280 · 권장</option><option value="1080">1080 × 1920 · 고화질</option></select></label><label>프레임<select data-rate><option value="30">30fps · 기본</option><option value="60">60fps · 더 부드럽게 (만드는 데 약 2배 걸림)</option></select></label><p class="reel-note"><span data-format-note>${formatNote}${supported?LIVE_NOTE:''}</span> 음악을 고르지 않으면 소리 없이 저장됩니다(인스타그램에서 추가할 수 있습니다). 다크 뮤지엄 조명 갤러리에서 찍으면 더 고급스럽게 나옵니다.</p><div class="reel-actions"><button type="button" data-preview>미리보기</button><button type="button" data-record ${supported||window.VideoEncoder?'':'disabled'}>영상 만들기</button><button type="button" data-cancel hidden>취소</button><a data-download hidden>영상 다운로드</a></div><progress data-progress max="30" value="0" aria-label="촬영 진행률"></progress><p class="reel-status" role="status" aria-live="polite" data-status></p><video data-video controls playsinline hidden></video></div></div></div>`;
  document.body.append(dialog);const $=q=>dialog.querySelector(q),canvas=$('canvas'),status=$('[data-status]'),progress=$('progress'),boxes=[...dialog.querySelectorAll('[data-works] input')];
  let selected=boxes.filter(x=>x.checked).map(x=>x.value),busy=false,abort=null,url='';
  const titleOf=id=>artworks.find(art=>art.id===id)?.title||'제목 없음';
@@ -229,7 +231,7 @@ export function openReelStudio({room,artworks,exhibition,settings,galleryId=''})
  $('[data-close]').onclick=()=>{if(busy)return;dialog.close();cleanup();};dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});dialog.addEventListener('close',cleanup);
  // Frame-by-frame MP4 (reel-encoder.js) when this browser has an H.264 encoder; otherwise MediaRecorder.
  let canEncode=false;
- encoderPlan(720,1280,null).then(plan=>{canEncode=!!plan;if(plan){$('[data-format-note]').textContent='한 프레임씩 그려 MP4로 저장합니다. 컴퓨터가 느려도 끊기지 않고, 인스타그램에 바로 올릴 수 있습니다.';}if(!busy)$('[data-record]').disabled=!(supported||canEncode);});
+ encoderPlan(720,1280,null).then(async plan=>{canEncode=!!plan;if(plan){const sound=await encoderPlan(720,1280,MIX).catch(()=>null);$('[data-format-note]').textContent=!sound?'한 프레임씩 그려 MP4로 저장합니다. 이 브라우저는 음악을 넣으면 화면을 재생하며 촬영하므로, 음악과 함께라면 최신 크롬에서 만드는 것이 가장 부드럽습니다.':sound.audioMux==='opus'?'한 프레임씩 그려 MP4로 저장합니다. 컴퓨터가 느려도 끊기지 않습니다. 이 브라우저는 소리를 Opus로 넣습니다(크롬은 AAC).':'한 프레임씩 그려 MP4로 저장합니다. 컴퓨터가 느려도 끊기지 않고, 인스타그램에 바로 올릴 수 있습니다.';}if(!busy)$('[data-record]').disabled=!(supported||canEncode);});
  function setBusy(value){busy=value;dialog.querySelectorAll('input, select, [data-preview], [data-record], [data-close], [data-order] button').forEach(el=>el.disabled=value||(el.matches('[data-record]')&&!(supported||canEncode)));$('[data-cancel]').hidden=!value;if(!value)showOrder();}
  const fields=()=>({title:$('[data-title]').value,subtitle:$('[data-subtitle]').value,dates:$('[data-dates]').value,details:$('[data-details]').checked});
  // ---- 영상 종류: 릴스(30초 세로) / 투어 영상(약 50초 가로) ----
@@ -253,7 +255,7 @@ export function openReelStudio({room,artworks,exhibition,settings,galleryId=''})
  const shapeLabel=()=>`${Math.round(videoLength())}초 · ${landscape()?'16:9':'9:16'}`;
  // ---- 설정 기억: 전시별로 이 브라우저에 저장 (음악은 파일이라 저장하지 않음) ----
  const storeKey=`unframe-reel:${exhibition.id||exhibition.title||settings.title||'gallery'}`;
- const SAVED={mode:'value',vertical:'checked',title:'value',subtitle:'value',dates:'value',style:'value',size:'value',beat:'checked',details:'checked',film:'checked'};
+ const SAVED={mode:'value',vertical:'checked',title:'value',subtitle:'value',dates:'value',style:'value',size:'value',rate:'value',beat:'checked',details:'checked',film:'checked'};
  function save(){try{const data={selected};for(const [key,prop] of Object.entries(SAVED))data[key]=$(`[data-${key}]`)[prop];localStorage.setItem(storeKey,JSON.stringify(data));}catch{}}
  function restore(){
   let data;try{data=JSON.parse(localStorage.getItem(storeKey)||'null');}catch{}if(!data)return;
@@ -261,7 +263,7 @@ export function openReelStudio({room,artworks,exhibition,settings,galleryId=''})
   if(Array.isArray(data.selected)){selected=data.selected.filter(id=>boxes.some(box=>box.value===id));boxes.forEach(box=>box.checked=selected.includes(box.value));}
  }
  $('[data-mode]').onchange=()=>{syncMode();save();};$('[data-vertical]').onchange=()=>{syncMode();save();};
- dialog.querySelectorAll('[data-title], [data-subtitle], [data-dates], [data-style], [data-size], [data-beat], [data-details], [data-film]').forEach(el=>el.addEventListener('change',save));
+ dialog.querySelectorAll('[data-title], [data-subtitle], [data-dates], [data-style], [data-size], [data-rate], [data-beat], [data-details], [data-film]').forEach(el=>el.addEventListener('change',save));
  // ---- 음악: UP 곡 또는 올린 파일, 30초 구간, 박자 ----
  let audio=null,music=null,musicChoice='';
  const audioContext=()=>audio??=new (window.AudioContext||window.webkitAudioContext)();
@@ -307,16 +309,15 @@ export function openReelStudio({room,artworks,exhibition,settings,galleryId=''})
   source.start(at,music.start);return {at,stop:()=>{try{source.stop();}catch{}source.disconnect();gain.disconnect();limiter.disconnect();}};
  }
  function playMusic(destination,length){const context=audioContext();return musicGraph(context,destination?[context.destination,destination]:[context.destination],length,context.currentTime+.08);}
- // The same mix rendered ahead of time for the frame-by-frame encoder (48 kHz stereo).
- const MIX={sampleRate:48000,numberOfChannels:2};
+ // The same mix rendered ahead of time for the frame-by-frame encoder (MIX).
  function renderMusic(length){const context=new OfflineAudioContext(MIX.numberOfChannels,Math.ceil(length*MIX.sampleRate),MIX.sampleRate);musicGraph(context,[context.destination],length,0);return context.startRendering();}
  async function run(record){
   if(busy)return;const info=room.reelInfo(),works=selected.map(id=>info.works.find(work=>work.id===id)).filter(Boolean);
   if(!works.length){status.textContent='작품을 한 점 이상 선택해주세요.';return;}
   const unavailable=works.filter(work=>info.assets[work.id]!=='ready');if(unavailable.length){status.textContent=`작품을 불러오지 못했거나 아직 로딩 중입니다: ${unavailable.map(work=>work.title).join(', ')}. 잠시 후 다시 시도하거나 작품을 확인해주세요.`;return;}
   const short=record?Number($('[data-size]').value):360,long=Math.round(short*16/9),wide=landscape(),width=short;
-  setBusy(true);const plan=record?await encoderPlan(wide?long:short,wide?short:long,music?MIX:null):null;
-  if(record&&!plan&&(!supported||!canvas.captureStream)){setBusy(false);status.textContent='이 브라우저는 영상 저장을 지원하지 않습니다. 최신 크롬이나 사파리에서 시도해주세요.';return;}
+  setBusy(true);const plan=record?await encoderPlan(wide?long:short,wide?short:long,music?MIX:null,Number($('[data-rate]').value)||30):null,fps=plan?.fps||(record?Number($('[data-rate]').value)||30:30);
+  if(record&&!plan&&(!supported||!canvas.captureStream)){setBusy(false);status.textContent='이 브라우저는 영상 저장을 지원하지 않습니다. 최신 크롬이나 파이어폭스에서 시도해주세요.';return;}
   canvas.width=wide?long:short;canvas.height=wide?short:long;
   save();const text=fields(),film=$('[data-film]').checked,obstacles=objectObstacles(info.works.filter(work=>work.placement).map(work=>work.placement)),style=chosenStyle(),withMusic=!!music,onBeat=withMusic&&$('[data-beat]').checked,tour=tourMode();
   const timeline=!tour&&onBeat?beatTimeline(music.bpm,music.phase,works.length):DEFAULT_TIMELINE,line=tour?tourTimeline(tourScenes(works),onBeat?{bpm:music.bpm,phase:music.phase}:null):null,length=tour?line.total:REEL_DURATION;
@@ -338,7 +339,7 @@ export function openReelStudio({room,artworks,exhibition,settings,galleryId=''})
    const shot=brollShot(cuts.sheet,time),camera=t=>brollView(shot,t,info.room,{seed,obstacles});room.reelLights(lightsLevel(shot,time,cuts.beat));
    const view=camera(time);if(!view)return brollCard(canvas,shot,time,brollInfo);
    let times=[time];
-   if(sub){const span=1/60,a=camera(Math.max(shot.start,time-span/2)),b=camera(Math.min(shot.end-1e-4,time+span/2)),samples=Math.max(1,Math.min(6,Math.ceil(viewSpeed(a,b)/.0035)));times=shutterTimes(shot,time,1/30,samples);}
+   if(sub){const span=1/(2*fps),a=camera(Math.max(shot.start,time-span/2)),b=camera(Math.min(shot.end-1e-4,time+span/2)),samples=Math.max(1,Math.min(6,Math.ceil(viewSpeed(a,b)/.0035)));times=shutterTimes(shot,time,1/fps,samples);}
    if(times.length===1)room.renderReelFrame(canvas,view);
    else{const ctx=canvas.getContext('2d');times.forEach((t,i)=>{room.renderReelFrame(sub,camera(t));ctx.globalAlpha=1/(i+1);ctx.drawImage(sub,0,0);});ctx.globalAlpha=1;}
    if(film)filmLook(canvas);
@@ -371,7 +372,7 @@ export function openReelStudio({room,artworks,exhibition,settings,galleryId=''})
    }
    const destination=withMusic&&record?audioContext().createMediaStreamDestination():null;
    if(withMusic)await audioContext().resume();
-   if(record){stream=new MediaStream([...canvas.captureStream(30).getVideoTracks(),...(destination?destination.stream.getAudioTracks():[])]);recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:width===1080?8000000:4500000,...(withMusic?{audioBitsPerSecond:192000}:{})});recorder.ondataavailable=event=>{if(event.data.size)chunks.push(event.data);};recorder.start();}
+   if(record){stream=new MediaStream([...canvas.captureStream(fps).getVideoTracks(),...(destination?destination.stream.getAudioTracks():[])]);recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:width===1080?8000000:4500000,...(withMusic?{audioBitsPerSecond:192000}:{})});recorder.ondataavailable=event=>{if(event.data.size)chunks.push(event.data);};recorder.start();}
    // With music, the audio clock drives the pictures so the cuts stay on the beat.
    if(withMusic)player=playMusic(destination,length);
    await new Promise((resolve,reject)=>{
