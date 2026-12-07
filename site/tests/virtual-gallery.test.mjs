@@ -177,9 +177,9 @@ test('room sizes: large keeps today\'s geometry, smaller rooms shrink walls and 
  assert.deepEqual([large.w,large.d,large.wall],[16,14,10]);
  assert.deepEqual([small.w,small.d,small.wall],[10,8,6]);
  const art={...emptyArtwork(),id:'a',title:'작품',artist:'작가',widthCm:100,heightCm:100,order:0,image:{url:'x',path:'',alt:''}};
- assert.equal(layoutArtworks([art])[0].position[0],-7.95);
- assert.equal(layoutArtworks([art],'small')[0].position[0],-4.95);
- assert.equal(layoutArtworks([{...art,wall:'right'}],'medium')[0].position[2],-5.45);
+ assert.equal(layoutArtworks([art])[0].position[0],-7.997);
+ assert.equal(layoutArtworks([art],'small')[0].position[0],-4.997);
+ assert.equal(layoutArtworks([{...art,wall:'right'}],'medium')[0].position[2],-5.497);
  assert.throws(()=>layoutArtworks([{...art,widthCm:700}],'small'),/600cm/);
  assert.doesNotThrow(()=>layoutArtworks([{...art,widthCm:700}],'large'));
  assert.throws(()=>validateGallery({...defaultGallery({title:'t',summary:''}),published:true,roomSize:'small'},[{...art,widthCm:700}]),/600cm/);

@@ -98,3 +98,9 @@ test('a 200cm-wide object fits a corner, which moves out so it clears both walls
  assert.deepEqual(small.position,small.spot.position,'small works keep the usual spot');
  assert.throws(()=>placeObjects([object('big',{widthCm:250})],'large'),/최대 240cm/);
 });
+
+test('wall works hang flush, within a centimetre of their wall',()=>{
+ const room=ROOMS.large,laid=layoutArtworks([flatWork('a','front',0),flatWork('b','left',1),flatWork('c','right',2)],'large');
+ const gap=art=>art.wall==='front'?art.position[0]+room.w/2:room.d/2-Math.abs(art.position[2]);
+ for(const art of laid)assert.ok(gap(art)>0&&gap(art)<.01,`${art.wall} work is ${gap(art)} m off the wall`);
+});

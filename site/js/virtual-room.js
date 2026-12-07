@@ -1,5 +1,5 @@
 import {environmentOptions,lightingPreset,surfaceTexture,materialTexture,buildOutdoor,canvasSideMaterials} from './virtual-environment.js';
-import {layoutArtworks,artworkMount,roomOf,saleBadge,GALLERY_DOCS} from './virtual-model.js';
+import {layoutArtworks,WALL_GAP,artworkMount,roomOf,saleBadge,GALLERY_DOCS} from './virtual-model.js';
 import {artworkFraming,createTour} from './virtual-tour.js';
 import {t,lang} from './i18n.js';
 import {mountHud} from './virtual-hud.js';
@@ -1018,7 +1018,7 @@ let emptyArtwork,onDocument;
           const plaqueMat = new THREE.MeshBasicMaterial({map: plaqueTexture, toneMapped: false,
             color: environmentOptions(gallerySettings).lighting === 'museum' ? 0x8a8a86 : 0xf2f2ee});
           const plaque = new THREE.Mesh(plaqueGeo, plaqueMat);
-          plaque.position.set(w / 2 + mount.border / 2 + 0.21, -h / 2 - mount.border / 2 + 0.075, 0.003);
+          plaque.position.set(w / 2 + mount.border / 2 + 0.21, -h / 2 - mount.border / 2 + 0.075, -WALL_GAP + 0.002);
           plaque.userData = { isArtwork: true, data: art, index: index };
           group.add(plaque);
 

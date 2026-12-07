@@ -109,9 +109,12 @@ export function artworkMount(frame,thickness=3.5,mat='medium'){
 }
 // Centimetres become metres without scaling. Reflow actual footprints and reject
 // arrangements exceeding the usable wall area (10m wide, 3.6m high).
+// A wall work hangs flush: its back sits 3 mm off the wall (a flush cleat), so seen at an angle it
+// never looks as if it floats in front of its own light pool and shadow.
+export const WALL_GAP=.003;
 export function layoutArtworks(artworks,roomSize){
  const room=ROOMS[roomSize]||ROOMS.large,arranged=[];const wallWidth=room.wall,wallHeight=3.6,gap=.65,rowGap=.35;
- const frontX=-room.w/2+.05,sideZ=room.d/2-.05;
+ const frontX=-room.w/2+WALL_GAP,sideZ=room.d/2-WALL_GAP;
  for(const wall of Object.keys(WALLS)){
   const list=artworks.filter(art=>art.wall===wall&&art.kind!=='object').sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id));
   const rows=[];let row={items:[],width:0,height:0};

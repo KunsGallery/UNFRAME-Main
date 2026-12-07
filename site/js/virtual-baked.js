@@ -1,3 +1,4 @@
+import {WALL_GAP} from './virtual-model.js';
 // Baked rooms: the room shell with its lighting rendered ahead of time in Blender (see /blender in
 // the repository), shown unlit so phones draw it cheaply. Artwork lights are not baked into the room;
 // each work gets a pre-rendered light pool behind it, scaled to its size, so any upload is lit the same.
@@ -101,6 +102,6 @@ export function lightPool(THREE,{mode,light},w,h){
  const strength=POOL_STRENGTH[mode][light];
  const material=new THREE.MeshBasicMaterial({map:poolTextures.get(light),color:new THREE.Color(...POOL_COLOR[mode].map(c=>c*strength)),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false});
  const pool=new THREE.Mesh(new THREE.PlaneGeometry(4*sx,4*sy),material);
- pool.position.z=-0.045;pool.renderOrder=1;
+ pool.position.z=-WALL_GAP+.0005;pool.renderOrder=1;
  return pool;
 }

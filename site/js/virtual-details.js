@@ -1,3 +1,4 @@
+import {WALL_GAP} from './virtual-model.js';
 // Gallery details drawn on top of either room (the procedural one or the room baked in Blender):
 // the soft shadow each work casts on its wall, an environment for reflective frames and glass,
 // the ceiling track and its light fixtures, the exhibition title on the wall by the entrance and a
@@ -10,12 +11,12 @@ const CEILING=4.2;
 // How a work's shadow falls on the wall. The work hangs 5 cm off the wall and is `depth` deep; the track
 // light is above and in front, so the shadow drops below the work and softens with the distance.
 export function shadowShape(depth,museum=false){
- const off=.05+depth;
+ const off=WALL_GAP+depth;
  return {offset:off*.55,blur:.018+off*.45,ao:.012,strength:museum?.5:.34};
 }
 
 // A soft shadow behind a work of outer size w x h, as a plane just in front of the wall (the work's group
-// sits 5 cm off the wall). `round` draws an ellipse for round works.
+// sits WALL_GAP off the wall). `round` draws an ellipse for round works.
 export function contactShadow(THREE,w,h,depth,{museum=false,round=false}={}){
  const {offset,blur,ao,strength}=shadowShape(depth,museum),pad=offset+blur*1.6;
  const material=new THREE.ShaderMaterial({
@@ -33,7 +34,7 @@ void main(){
   transparent:true,depthWrite:false
  });
  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w+2*pad,h+2*pad),material);
- mesh.position.z=-.048;mesh.renderOrder=2;mesh.name='contact-shadow';
+ mesh.position.z=-WALL_GAP+.001;mesh.renderOrder=2;mesh.name='contact-shadow';
  return mesh;
 }
 
