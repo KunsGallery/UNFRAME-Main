@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {brollGrid,brollSheet,brollShot,brollView,revealFocus,lightsLevel,shutterTimes,viewSpeed,BROLL_BPM} from '../js/reel-broll.js';
+import {brollGrid,brollSheet,brollShot,brollView,brollDissolve,revealFocus,OUTRO,END,BODY,MAX_OTHERS,lightsLevel,shutterTimes,viewSpeed,BROLL_BPM} from '../js/reel-broll.js';
 import {cameraBounds,subject,REEL_STYLES,AUTO_STYLES} from '../js/reel-styles.js';
 import {nameTokens} from '../js/virtual-reel.js';
 import {ROOMS,emptyArtwork} from '../js/virtual-model.js';
@@ -9,6 +9,7 @@ const room=ROOMS.large;
 const flat=(id,wall,position,size=[1.2,1])=>({id,title:id,artist:'a',wall,kind:'flat',position,size});
 const pool=[flat('a','front',[-room.w/2+.003,1.6,-1]),flat('b','left',[2,1.6,room.d/2-.003],[2,1.4]),flat('c','right',[-3,1.6,-room.d/2+.003],[.6,.8]),flat('d','front',[-room.w/2+.003,1.6,2.5],[.4,.5]),flat('e','left',[-2,1.6,room.d/2-.003],[1.5,1.1])];
 const TEMPOS=[null,64,77,100,128,150,174];
+const beatOf=bpm=>brollGrid(bpm).beat;
 test('b-roll is a style of its own and one of the automatic choices',()=>{
  assert.equal(REEL_STYLES.broll,'B롤 쇼츠');assert.ok(AUTO_STYLES.includes('broll'));
 });
@@ -16,18 +17,26 @@ test('the beat grid keeps one beat between 0.42 and 0.95 seconds',()=>{
  for(const bpm of [...TEMPOS,180,200,60]){const {beat,first}=brollGrid(bpm,.3);assert.ok(beat>=.42&&beat<=.95,`${bpm}: ${beat}`);assert.ok(first>=0&&first<beat);}
  assert.equal(brollGrid(null).beat,60/BROLL_BPM);
 });
-test('every cut lands on the beat and the reel fills exactly 30 seconds',()=>{
- for(let n=1;n<=5;n++)for(const bpm of TEMPOS)for(const phase of [0,.21]){
-  const works=pool.slice(0,n),{sheet,beat,first}=brollSheet(works,{bpm,phase,seed:'g'});
-  assert.equal(sheet[0].start,0);assert.ok(sheet.at(-1).end>=30);
+test('every cut lands on the beat; the body fills about 24 seconds and the close follows it',()=>{
+ for(let n=1;n<=5;n++)for(const bpm of TEMPOS)for(const phase of [0,.21])for(const others of [[],pool.slice(n)]){
+  const works=pool.slice(0,n),{sheet,beat,first,total}=brollSheet(works,{bpm,phase,seed:'g',others});
+  assert.equal(sheet[0].start,0);assert.equal(sheet.at(-1).end,total);
   sheet.slice(1).forEach((shot,i)=>assert.ok(Math.abs(shot.start-sheet[i].end)<1e-9,'shots are contiguous'));
   for(const shot of sheet.slice(1)){const k=(shot.start-first)/beat;assert.ok(Math.abs(k-Math.round(k))<1e-6,`${n} works ${bpm} BPM: cut at ${shot.start} is off the beat`);}
-  const end=sheet.at(-1);assert.equal(end.kind,'end');assert.ok(30-end.start>=2.4,`end card ${30-end.start}s`);
-  assert.ok(30-end.start<=(n===1?12:4),`${n} works ${bpm} BPM: end card holds ${(30-end.start).toFixed(1)}s`);
-  if(bpm&&bpm>=77)assert.ok(sheet.some(shot=>shot.climax),`${n} works ${bpm} BPM: the reel keeps a climax`);
+  const heroes=sheet.filter(shot=>shot.kind==='hero').map(shot=>shot.beats);assert.equal(new Set(heroes).size,1,'works get equal hero shots');
+  if(n>1)assert.ok(heroes[0]>=4||n*beatOf(bpm)*4>8,`${n} works ${bpm} BPM: hero shots of a bar`);
+  // The close: each chosen work again in the order shown (once, or twice round for one or two
+  // works), then the other works, then the room pulling back, then the end card dissolving in.
+  const close=sheet.filter(shot=>shot.climax),own=close.filter(shot=>!shot.other),rest=close.filter(shot=>shot.other),outro=sheet.at(-2),end=sheet.at(-1);
+  assert.ok(close[0].start<=BODY+1e-9,`${n} works ${bpm} BPM: the body runs past ${BODY}s`);assert.equal(sheet[sheet.indexOf(close[0])-1].kind,'hero');
+  assert.equal(own.length,n<=2?2*n:n);own.forEach((shot,i)=>assert.equal(shot.work,works[i%n]));
+  assert.equal(rest.length,Math.min(others.length,MAX_OTHERS));assert.equal(new Set(rest.map(shot=>shot.work)).size,rest.length);assert.ok(rest.every(shot=>others.includes(shot.work)));
+  assert.deepEqual(close,sheet.slice(sheet.indexOf(close[0]),sheet.length-2),'the close is one run of details');
+  assert.equal(outro.kind,'outro');assert.ok(outro.end-outro.start>=OUTRO-1e-9);
+  assert.equal(end.kind,'end');assert.ok(end.end-end.start-end.fade>=END-1e-9,'the card is fully shown for at least END seconds');assert.ok(end.end-end.start<END+end.fade+beat);
+  assert.ok(total>20&&total<46,`${n} works ${bpm} BPM: ${total.toFixed(1)}s`);
   for(const work of works){const own=sheet.filter(shot=>shot.work===work&&shot.kind!=='flash');assert.ok(own.some(s=>s.kind==='card')&&own.some(s=>s.kind==='hero'),'each work gets its title card and a hero shot');}
   const kinds=sheet.map(shot=>shot.kind);assert.ok(kinds.indexOf('name')<kinds.indexOf('reveal')&&kinds.indexOf('reveal')<kinds.indexOf('card'),'name, then the room, then the works');
-  const heroes=sheet.filter(shot=>shot.kind==='hero').map(shot=>shot.beats);assert.equal(new Set(heroes).size,1,'works get equal hero shots');
   for(const shot of sheet)if(shot.kind==='flash')assert.equal(shot.beats,1);
  }
 });
