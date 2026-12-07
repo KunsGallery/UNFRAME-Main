@@ -5,16 +5,15 @@ import {titleSpot} from './virtual-details.js';
 // the same film. Each style keeps the reel's shape (intro, the chosen works, end card, see reelShot)
 // and only changes how the camera films it:
 //  beat  – hard cuts on the beat between short angles: front, low, raking, macro, wide, dutch.
-//  match – each work starts filling the frame, pulls back, then pushes in until it fills the frame
-//          again and cuts to the next work, which starts filled: a match cut through the artworks.
-//  split – two panels film the same work from different angles, with the caption on a plate between.
+//  split – two panels film the same work at once, with the caption on a plate between. Each work
+//          gets one pairing: the whole work over a close detail, two different details, or a zoom
+//          over the whole work against a second angle.
 // Every choice that is not the staff's (lens, sides, which angles) comes from a seed, the gallery id,
 // so each artist gets their own version and the same gallery always films the same way.
-export const REEL_STYLES={tour:'공간 투어',detail:'작품 집중',beat:'비트 컷',match:'매치 컷 줌',split:'분할 화면'};
-export const AUTO_STYLES=['beat','match','split','tour','detail'];
+export const REEL_STYLES={tour:'공간 투어',detail:'작품 집중',beat:'비트 컷',split:'분할 화면'};
+export const AUTO_STYLES=['beat','split','tour','detail'];
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
-const lerp=(a,b,k)=>a.map((value,i)=>value+(b[i]-value)*k);
 const FOV=50,PORTRAIT=9/16;
 export function hashSeed(text){let h=2166136261;for(const char of String(text||''))h=Math.imul(h^char.codePointAt(0),16777619);return h>>>0;}
 // Small deterministic random generator (mulberry32).
@@ -48,7 +47,9 @@ export function fillDistance(s,aspect=PORTRAIT,fov=FOV){
 }
 // A camera point `distance` out from the work, `side` metres along it, at `height` (absolute).
 const at=(s,distance,side=0,height=s.centre[1])=>[s.centre[0]+s.normal[0]*distance+s.tangent[0]*side,height,s.centre[2]+s.normal[1]*distance+s.tangent[1]*side];
-const aimBelow=(s,distance)=>[s.centre[0],s.centre[1]-distance*.21,s.centre[2]];
+// The beat style's captions sit in bands at the top and bottom of the frame, so its views keep the
+// work just above the middle (about 44% from the top with the 50° lens), between the two bands.
+const aimBelow=(s,distance)=>[s.centre[0],s.centre[1]-distance*.055,s.centre[2]];
 const introView=(room,progress)=>{const entry=entryView(room),x=entry.position[0]+.8*progress;return {position:[x,1.75,entry.position[1]+.3],target:[x-Math.sin(entry.yaw)*5,1.8,entry.position[1]-Math.cos(entry.yaw)*5],fov:FOV};};
 const endView=(room,progress)=>{const entry=entryView(room),x=entry.position[0]-.3*progress;return {position:[x,1.75,entry.position[1]+.3],target:[x-Math.sin(entry.yaw)*5,1.8,entry.position[1]-Math.cos(entry.yaw)*5],fov:FOV};};
 const titleView=(room,progress,side=1)=>{const spot=titleSpot(room);if(!spot)return introView(room,progress);const x=spot.x+side*(.5-progress)*.6;return {position:[x,1.62,spot.z+2.2-progress*.3],target:[spot.x,1.62,spot.z],fov:FOV};};
@@ -78,34 +79,63 @@ function beatCamera(time,shot,room,ctx){
  return {view:beatAngle(shot.work,angle,progress,room,{flip,offset:[rnd()*2-1,rnd()*2-1]}),cut:index};
 }
 
-// ---- D. match ----
-// 0 at the work's edges in time (frame filled), 1 in the middle (normal framing).
-export const matchOpen=progress=>progress<.32?ease(progress/.32):progress>.74?1-ease((progress-.74)/.26):1;
-function matchPose(art,open,ctx){
- const s=subject(art),fill=fillDistance(s),d=s.distance*.9,distance=fill+(d-fill)*open,side=ctx.flip*.35*open*Math.sin(open*Math.PI);
- return {position:at(s,distance,side),target:lerp(s.centre,aimBelow(s,distance),open),fov:FOV};
-}
-function matchCamera(time,shot,works,room,ctx){
- const length=shot.end-shot.start,progress=(time-shot.start)/length;
- if(shot.type==='intro'){const from=introView(room,progress*.3),to=matchPose(works[0],0,ctx),k=ease(clamp((progress-.25)/.75,0,1));return {view:{position:lerp(from.position,to.position,k),target:lerp(from.target,to.target,k),fov:FOV},subject:k>.5?works[0]:null};}
- if(shot.type==='end'){const from=matchPose(works.at(-1),0,ctx),to=endView(room,1),k=ease(clamp(progress/.8,0,1));return {view:{position:lerp(from.position,to.position,k),target:lerp(from.target,to.target,k),fov:FOV},subject:k<.5?works.at(-1):null};}
- return {view:matchPose(shot.work,matchOpen(progress),ctx),subject:shot.work};
-}
-
 // ---- F. split ----
 // Two stacked panels with a caption plate between (fractions of the frame height).
 export const SPLIT_LAYOUT={top:[0,.44],plate:[.44,.58],bottom:[.58,1]};
 export function splitPanels(w,h){const g=Math.max(2,Math.round(h*.003));return {top:{x:0,y:0,w,h:Math.round(h*SPLIT_LAYOUT.top[1])-g},plate:{x:0,y:Math.round(h*SPLIT_LAYOUT.plate[0]),w,h:Math.round(h*(SPLIT_LAYOUT.plate[1]-SPLIT_LAYOUT.plate[0]))},bottom:{x:0,y:Math.round(h*SPLIT_LAYOUT.bottom[0])+g,w,h:h-Math.round(h*SPLIT_LAYOUT.bottom[0])-g}};}
-function splitCamera(time,shot,room,ctx){
+// Distance at which the whole work fits inside a frame of `aspect`, with a margin round it.
+export function fitDistance(s,aspect,fov=FOV,margin=1.18){
+ const tall=2*Math.tan(fov*Math.PI/360);
+ return Math.max(.5,Math.max(s.size[0]/(tall*aspect),s.size[1]/tall)*margin);
+}
+// A point on the work's face, u and v from -1 to 1 across its width and height.
+const facePoint=(s,u,v)=>[s.centre[0]+s.tangent[0]*u*s.size[0]/2,s.centre[1]+v*s.size[1]/2,s.centre[2]+s.tangent[1]*u*s.size[0]/2];
+// A close detail: square on to the face, about a third of the work's width across, sliding from one
+// point to another so the surface moves past slowly.
+function detailView(s,aspect,from,to,move){
+ const fov=35,u=from[0]+(to[0]-from[0])*move,v=from[1]+(to[1]-from[1])*move,target=facePoint(s,u,v);
+ const span=Math.max(s.size[0]*.32,.12),near=Math.max(span/(2*Math.tan(fov*Math.PI/360)*aspect),.16);
+ return {position:[target[0]+s.normal[0]*near,target[1],target[2]+s.normal[1]*near],target,fov};
+}
+const wholeView=(s,aspect,move,side)=>{const d=fitDistance(s,aspect)*(1.08-.12*move);return {position:at(s,d,side*(move-.5)*s.size[0]*.12),target:s.centre,fov:FOV};};
+// Pulls from the work in its room (or pushes out to it) between the room view and the work filling the panel.
+function zoomView(s,aspect,move,zoomIn,room){
+ const wide=Math.min(Math.max(s.distance*1.25,fitDistance(s,aspect)*2.2),Math.min(room.w,room.d)-1.2),fill=fillDistance(s,aspect)*1.05;
+ const k=zoomIn?move:1-move;return {position:at(s,wide+(fill-wide)*k),target:s.centre,fov:FOV};
+}
+// A second angle: raking along the wall from one side, or a low view looking up at the work.
+function angleView(s,move,side,low){
+ if(low){const d=Math.max(fitDistance(s,1.3)*.95,.9);return {position:at(s,d*(1.04-.1*move),side*(move-.5)*.4,Math.max(.45,s.centre[1]-1.1)),target:[s.centre[0],s.centre[1]+s.size[1]*.08,s.centre[2]],fov:55};}
+ const d=Math.max(.5,s.distance*.32),along=side*Math.max(1,s.distance*.75)*(1-.25*move);
+ return {position:at(s,d,along),target:s.centre,fov:45};
+}
+// The pairings, in the order a gallery's seed rotates through them, one per work.
+export const SPLIT_PAIRS=['whole-detail','two-details','zoom-angle'];
+// Detail points on the face (u, v): upper left, upper right, lower left, lower right, centre.
+const DETAIL_POINTS=[[-.45,.4],[.45,.4],[-.45,-.4],[.45,-.4],[0,.05]];
+export function splitPair(shot,ctx){
+ const index=shot.index||0,rnd=random(hashSeed(`${ctx.seed}:split:${index}`));
+ const points=[0,1,2,3,4];for(let i=points.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[points[i],points[j]]=[points[j],points[i]];}
+ return {pair:SPLIT_PAIRS[(index+ctx.order)%SPLIT_PAIRS.length],swap:rnd()<.5,zoomIn:rnd()<.5,low:rnd()<.5,side:rnd()<.5?-1:1,points};
+}
+function splitCamera(time,shot,room,ctx,aspects){
  const length=shot.end-shot.start,progress=(time-shot.start)/length,move=ease(progress);
  if(shot.type==='end')return {views:[{view:endView(room,progress)}]};
  if(shot.type==='intro')return {views:[{view:titleView(room,move,ctx.flip),panel:'top'},{view:introView(room,move),panel:'bottom'}],reveal:progress*length};
- const s=subject(shot.work),d=s.distance,close=Math.max(fillDistance(s,1.3)*1.15,.6),truck=(move-.5)*s.size[0]*.5*ctx.flip;
- const top={position:at(s,close,truck),target:[s.centre[0]+s.tangent[0]*truck*.6,s.centre[1],s.centre[2]+s.tangent[1]*truck*.6],fov:FOV};
- // The lower panel: a raking view along the wall, or a low medium shot, so the work stays large.
- const medium=Math.max(fillDistance(s,1.3)*1.9,.9);
- const bottom=ctx.order%2?{position:at(s,medium*.6,-ctx.flip*(1-move*.4)*medium*.9,s.centre[1]-.15),target:s.centre,fov:45}:{position:at(s,medium*(1.05-move*.15),ctx.flip*(move-.5)*.5,Math.max(.8,s.centre[1]-.7)),target:s.centre,fov:50};
- return {views:[{view:top,panel:'top'},{view:bottom,panel:'bottom'}],reveal:progress*length};
+ const s=subject(shot.work),plan=splitPair(shot,ctx),[a,b]=plan.points.map(i=>DETAIL_POINTS[i]),drift=([u,v],k=1)=>[u*.6+plan.side*.22*k,v*.6-.12*k];
+ const make=(role,panel)=>{
+  const aspect=aspects[panel];
+  switch(role){
+   case 'whole':return wholeView(s,aspect,move,plan.side);
+   case 'detail':return detailView(s,aspect,a,drift(a),move);
+   case 'detail2':return detailView(s,aspect,b,drift(b,-1),move);
+   case 'zoom':return zoomView(s,aspect,move,plan.zoomIn,room);
+   default:return angleView(s,move,plan.side,plan.low);
+  }
+ };
+ const roles={'whole-detail':['whole','detail'],'two-details':['detail','detail2'],'zoom-angle':['zoom','angle']}[plan.pair];
+ const [top,bottom]=plan.swap?[roles[1],roles[0]]:roles;
+ return {views:[{view:make(top,'top'),panel:'top',role:top},{view:make(bottom,'bottom'),panel:'bottom',role:bottom}],reveal:progress*length,pair:plan.pair};
 }
 
 // Per-gallery choices for a style: the seed, the order angles come in, the side moves start from.
@@ -119,12 +149,6 @@ export function styleContext(seed,bpm=null,obstacles=[]){
 export function styleFrame(style,time,shot,works,room,ctx){
  const bounds=cameraBounds(room),fix=(view,art)=>({...view,position:clear(view.position,ctx.obstacles,art?subject(art).centre:null,bounds)});
  if(style==='beat'){const {view,cut}=beatCamera(time,shot,room,ctx);return {views:[{view:fix(view,shot.work)}],cut};}
- if(style==='match'){const {view,subject:art}=matchCamera(time,shot,works,room,ctx);return {views:[{view:fix(view,art)}]};}
- if(style==='split'){const {views,reveal}=splitCamera(time,shot,room,ctx);return {views:views.map(item=>({...item,view:fix(item.view,shot.work)})),reveal,split:views.length>1};}
+ if(style==='split'){const {views,reveal,pair}=splitCamera(time,shot,room,ctx,ctx.aspects||{top:1.3,bottom:1.3});return {views:views.map(item=>({...item,view:fix(item.view,shot.work)})),reveal,pair,split:views.length>1};}
  return null;
-}
-// When the caption shows within a shot: the match style keeps it to the open, middle part.
-export function captionWindow(style,shot){
- if(style!=='match'||shot.type!=='art')return shot;
- const length=shot.end-shot.start;return {...shot,start:shot.start+length*.28,end:shot.start+length*.78};
 }

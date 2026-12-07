@@ -5,7 +5,7 @@ import {tourScenes,tourTimeline,tourCamera,tourOverlay,qrFor,TOUR_MAX_WORKS} fro
 import {DEFAULT_TIMELINE,beatTimeline,waveformPeaks,loudestWindow,detectBeat,normalizeGain,upTracks,decodeMusic,monoSamples} from './reel-music.js';
 import {objectObstacles} from './object-placement.js';
 import {encoderPlan,encodeReel} from './reel-encoder.js';
-import {REEL_STYLES,autoStyle,styleContext,styleFrame,captionWindow,splitPanels} from './reel-styles.js';
+import {REEL_STYLES,autoStyle,styleContext,styleFrame,splitPanels} from './reel-styles.js';
 
 // A 30 second 9:16 promotional reel recorded from the saved gallery. Staff-only, so the copy is
 // Korean like the admin. Shots: 0–5s intro, 5–26s the chosen works (up to five) in order, 26–30s end card.
@@ -132,6 +132,30 @@ export function overlay(canvas,shot,time,total,{title,subtitle,dates,details=fal
  if(shot.type==='end'){y+=22*s;ctx.font=`500 ${Math.round(22*s)}px ${SANS}`;ctx.fillStyle='#fff';ctx.fillText('@unframe.kr',box.left,y);y+=32*s;ctx.font=`400 ${Math.round(19*s)}px ${SANS}`;ctx.fillStyle='rgba(255,255,255,.8)';ctx.fillText('버추얼 갤러리는 프로필 링크에서',box.left,y);}
  ctx.restore();
 }
+// The beat style's captions: a short line at the top (count and artist) and the title at the
+// bottom, both inside Instagram's safe area, so the middle of the frame stays on the work.
+export const BAND_LAYOUT={top:.115,bottom:.8};
+export function bandOverlay(canvas,shot,time,total,{title,subtitle,dates,details=false}){
+ const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height,s=w/720,box=textLayout(w,h);
+ const top=ctx.createLinearGradient(0,0,0,h*.3);top.addColorStop(0,'rgba(0,0,0,.55)');top.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=top;ctx.fillRect(0,0,w,h*.3);
+ const low=ctx.createLinearGradient(0,h*.56,0,h);low.addColorStop(0,'rgba(0,0,0,0)');low.addColorStop(.45,'rgba(0,0,0,.5)');low.addColorStop(1,'rgba(0,0,0,.62)');ctx.fillStyle=low;ctx.fillRect(0,h*.56,w,h*.44);
+ ctx.save();ctx.globalAlpha=textAlpha(time,shot.start,shot.end);ctx.fillStyle='#fff';ctx.textBaseline='top';
+ let y=h*BAND_LAYOUT.top;
+ ctx.font=`500 ${Math.round(17*s)}px ${SANS}`;ctx.letterSpacing=`${Math.round(3*s)}px`;
+ ctx.fillText(shot.type==='art'?`UNFRAME · ${shot.index+1} / ${total}`:'UNFRAME · VIRTUAL GALLERY',box.left,y);ctx.letterSpacing='0px';y+=34*s;
+ const upper=shot.type==='art'?shot.work.artist:shot.type==='intro'?subtitle:'';
+ if(upper){ctx.font=`400 ${Math.round(24*s)}px ${SANS}`;ctx.fillStyle='rgba(255,255,255,.9)';textLines(ctx,upper,box.left,y,box.maxWidth,32*s,1);}
+ // The bottom block is measured first so it ends at the band's bottom edge whatever its length.
+ const heading=shot.type==='art'?shot.work.title:title,note=shot.type==='art'?(details?workDetail(shot.work):''):shot.type==='end'?dates:'';
+ ctx.font=`600 ${Math.round(44*s)}px ${SERIF}`;const lines=wrapLines(heading,box.maxWidth,value=>ctx.measureText(value).width,2);
+ ctx.font=`400 ${Math.round(20*s)}px ${SANS}`;const noteLines=note?wrapLines(note,box.maxWidth,value=>ctx.measureText(value).width,2):[];
+ const extra=shot.type==='end'?68*s:0;
+ y=h*BAND_LAYOUT.bottom-(lines.length*54*s+(noteLines.length?10*s+noteLines.length*28*s:0)+extra);
+ ctx.font=`600 ${Math.round(44*s)}px ${SERIF}`;ctx.fillStyle='#fff';lines.forEach((line,i)=>ctx.fillText(line,box.left,y+i*54*s));y+=lines.length*54*s;
+ if(noteLines.length){y+=10*s;ctx.font=`400 ${Math.round(20*s)}px ${SANS}`;ctx.fillStyle='rgba(255,255,255,.78)';noteLines.forEach((line,i)=>ctx.fillText(line,box.left,y+i*28*s));y+=noteLines.length*28*s;}
+ if(shot.type==='end'){y+=14*s;ctx.font=`500 ${Math.round(22*s)}px ${SANS}`;ctx.fillStyle='#fff';ctx.fillText('@unframe.kr',box.left,y);y+=30*s;ctx.font=`400 ${Math.round(18*s)}px ${SANS}`;ctx.fillStyle='rgba(255,255,255,.8)';ctx.fillText('버추얼 갤러리는 프로필 링크에서',box.left,y);}
+ ctx.restore();
+}
 // The split style's caption sits on a dark plate between the two panels.
 export function splitOverlay(canvas,shot,time,total,{title,subtitle,details=false},plate){
  const ctx=canvas.getContext('2d'),w=canvas.width,s=w/720,box=textLayout(w,canvas.height);
@@ -182,7 +206,7 @@ export function openReelStudio({room,artworks,exhibition,settings,galleryId=''})
  function videoLength(){return tourMode()?tourTimeline(tourScenes(selected.map(id=>{const art=artworks.find(work=>work.id===id)||{};return {id,kind:art.kind||'flat',wall:art.wall};}))).total:REEL_DURATION;}
  const seed=galleryId||exhibition.id||exhibition.title||'';
  const chosenStyle=()=>{const value=$('[data-style]').value;return value==='auto'?autoStyle(seed):value;};
- const STYLE_NOTES={tour:'입구에서 작품 앞으로 걸어가며 촬영합니다.',detail:'작품 가까이에서 천천히 촬영합니다.',beat:'박자마다 앵글이 바뀌는 짧은 컷으로 이어집니다.',match:'작품이 화면을 가득 채우는 순간 다음 작품으로 넘어갑니다.',split:'위아래 두 화면이 같은 작품을 다른 앵글로 보여줍니다.'};
+ const STYLE_NOTES={tour:'입구에서 작품 앞으로 걸어가며 촬영합니다.',detail:'작품 가까이에서 천천히 촬영합니다.',beat:'박자마다 앵글이 바뀌는 짧은 컷으로 이어집니다. 글자는 위아래에 들어갑니다.',split:'위아래 두 화면이 한 작품을 함께 보여줍니다. 전체와 디테일, 두 곳의 디테일, 줌과 다른 앵글을 작품마다 바꿔 씁니다.'};
  const showStyle=()=>{const style=chosenStyle();$('[data-style-note]').textContent=($('[data-style]').value==='auto'?`이 갤러리: ${REEL_STYLES[style]} · `:'')+STYLE_NOTES[style];};
  $('[data-style]').addEventListener('change',showStyle);
  function syncMode(){
@@ -272,7 +296,7 @@ export function openReelStudio({room,artworks,exhibition,settings,galleryId=''})
   const tourInfo={title:text.title,artist:settings.artistName||exhibition.artists||'',dates:text.dates,qr};progress.max=length;
   status.textContent=plan?'영상을 만들고 있습니다. 다른 탭을 봐도 계속 진행됩니다.':record?'영상 촬영 중입니다. 화면을 열어두세요.':`${Math.round(length)}초 미리보기 중입니다.`;
   // Paints the frame for `time` (seconds) into the canvas: camera, film look, captions.
-  const styled=!tour&&['beat','match','split'].includes(style),styleCtx=styleContext(seed,withMusic?music.bpm:null,obstacles),panels=splitPanels(canvas.width,canvas.height);
+  const styled=!tour&&['beat','split'].includes(style),panels=splitPanels(canvas.width,canvas.height),styleCtx={...styleContext(seed,withMusic?music.bpm:null,obstacles),aspects:{top:panels.top.w/panels.top.h,bottom:panels.bottom.w/panels.bottom.h}};
   const draw=time=>{
    if(tour){const {shot,view}=tourCamera(time,line,info.room,canvas.width/canvas.height);if(view){room.renderReelFrame(canvas,view);if(film)filmLook(canvas);}else{const ctx=canvas.getContext('2d');ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);}tourOverlay(canvas,shot,tourInfo);}
    else if(styled){
@@ -284,7 +308,7 @@ export function openReelStudio({room,artworks,exhibition,settings,galleryId=''})
      const k=Math.min(1,(frame.reveal||0)/.45),open=1-Math.pow(1-k,3),{top,bottom}=panels;
      if(open<1){ctx.fillRect(top.x+top.w*open,top.y,top.w*(1-open)+1,top.h);ctx.fillRect(bottom.x,bottom.y,bottom.w*(1-open),bottom.h);}
      if(film)filmLook(canvas);splitOverlay(canvas,shot,time,works.length,text,panels.plate);
-    }else{room.renderReelFrame(canvas,frame.views[0].view);if(film)filmLook(canvas);overlay(canvas,captionWindow(style,shot),time,works.length,text);}
+    }else{room.renderReelFrame(canvas,frame.views[0].view);if(film)filmLook(canvas);bandOverlay(canvas,shot,time,works.length,text);}
    }
    else{const {shot,view}=reelCamera(time,works,info.room,style,timeline,obstacles);room.renderReelFrame(canvas,view);if(film)filmLook(canvas);overlay(canvas,shot,time,works.length,text);}
   };
