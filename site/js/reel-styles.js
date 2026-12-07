@@ -10,8 +10,8 @@ import {titleSpot} from './virtual-details.js';
 //          over the whole work against a second angle.
 // Every choice that is not the staff's (lens, sides, which angles) comes from a seed, the gallery id,
 // so each artist gets their own version and the same gallery always films the same way.
-export const REEL_STYLES={tour:'공간 투어',detail:'작품 집중',beat:'비트 컷',split:'분할 화면'};
-export const AUTO_STYLES=['beat','split','tour','detail'];
+export const REEL_STYLES={tour:'공간 투어',detail:'작품 집중',beat:'비트 컷',split:'분할 화면',broll:'B롤 쇼츠'};
+export const AUTO_STYLES=['broll','beat','split','tour','detail'];
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
 const FOV=50,PORTRAIT=9/16;
@@ -24,7 +24,7 @@ export const autoStyle=seed=>AUTO_STYLES[hashSeed(`style:${seed}`)%AUTO_STYLES.l
 export const cameraBounds=(room,margin=.25)=>({minX:-room.w/2+margin,maxX:room.w/2-margin,minZ:-room.d/2+margin,maxZ:room.d/2-margin});
 const inside=(position,bounds)=>[clamp(position[0],bounds.minX,bounds.maxX),position[1],clamp(position[2],bounds.minZ,bounds.maxZ)];
 // Pushes a point out of every floor work except the one being filmed.
-function clear(position,obstacles,subject,bounds){
+export function clear(position,obstacles,subject,bounds){
  let [x,y,z]=position;
  for(const {x:ox,z:oz,r} of obstacles){if(subject&&Math.hypot(ox-subject[0],oz-subject[2])<.05)continue;const dx=x-ox,dz=z-oz,d=Math.hypot(dx,dz);if(d>=r)continue;const k=d>1e-6?r/d:0;x=d>1e-6?ox+dx*k:ox+r;z=d>1e-6?oz+dz*k:oz;}
  return inside([x,y,z],bounds);
@@ -46,7 +46,7 @@ export function fillDistance(s,aspect=PORTRAIT,fov=FOV){
  return Math.max(.12,Math.min(s.size[0]/(tall*aspect),s.size[1]/tall)*.92);
 }
 // A camera point `distance` out from the work, `side` metres along it, at `height` (absolute).
-const at=(s,distance,side=0,height=s.centre[1])=>[s.centre[0]+s.normal[0]*distance+s.tangent[0]*side,height,s.centre[2]+s.normal[1]*distance+s.tangent[1]*side];
+export const at=(s,distance,side=0,height=s.centre[1])=>[s.centre[0]+s.normal[0]*distance+s.tangent[0]*side,height,s.centre[2]+s.normal[1]*distance+s.tangent[1]*side];
 // The beat style's captions sit in bands at the top and bottom of the frame, so its views keep the
 // work just above the middle (about 44% from the top with the 50° lens), between the two bands.
 const aimBelow=(s,distance)=>[s.centre[0],s.centre[1]-distance*.055,s.centre[2]];
@@ -89,7 +89,7 @@ export function fitDistance(s,aspect,fov=FOV,margin=1.18){
  return Math.max(.5,Math.max(s.size[0]/(tall*aspect),s.size[1]/tall)*margin);
 }
 // A point on the work's face, u and v from -1 to 1 across its width and height.
-const facePoint=(s,u,v)=>[s.centre[0]+s.tangent[0]*u*s.size[0]/2,s.centre[1]+v*s.size[1]/2,s.centre[2]+s.tangent[1]*u*s.size[0]/2];
+export const facePoint=(s,u,v)=>[s.centre[0]+s.tangent[0]*u*s.size[0]/2,s.centre[1]+v*s.size[1]/2,s.centre[2]+s.tangent[1]*u*s.size[0]/2];
 // A close detail: square on to the face, about a third of the work's width across, sliding from one
 // point to another so the surface moves past slowly.
 function detailView(s,aspect,from,to,move){

@@ -102,6 +102,6 @@ export function lightPool(THREE,{mode,light},w,h){
  const strength=POOL_STRENGTH[mode][light];
  const material=new THREE.MeshBasicMaterial({map:poolTextures.get(light),color:new THREE.Color(...POOL_COLOR[mode].map(c=>c*strength)),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false});
  const pool=new THREE.Mesh(new THREE.PlaneGeometry(4*sx,4*sy),material);
- pool.position.z=-WALL_GAP+.0005;pool.renderOrder=1;
+ pool.position.z=-WALL_GAP+.0005;pool.renderOrder=1;pool.name='light-pool';
  return pool;
 }

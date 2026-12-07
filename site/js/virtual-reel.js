@@ -6,6 +6,7 @@ import {DEFAULT_TIMELINE,beatTimeline,waveformPeaks,loudestWindow,detectBeat,nor
 import {objectObstacles} from './object-placement.js';
 import {encoderPlan,encodeReel} from './reel-encoder.js';
 import {REEL_STYLES,autoStyle,styleContext,styleFrame,splitPanels} from './reel-styles.js';
+import {brollSheet,brollShot,brollView,lightsLevel,shutterTimes,viewSpeed} from './reel-broll.js';
 
 // A 30 second 9:16 promotional reel recorded from the saved gallery. Staff-only, so the copy is
 // Korean like the admin. Shots: 0–5s intro, 5–26s the chosen works (up to five) in order, 26–30s end card.
@@ -156,6 +157,37 @@ export function bandOverlay(canvas,shot,time,total,{title,subtitle,dates,details
  if(shot.type==='end'){y+=14*s;ctx.font=`500 ${Math.round(22*s)}px ${SANS}`;ctx.fillStyle='#fff';ctx.fillText('@unframe.kr',box.left,y);y+=30*s;ctx.font=`400 ${Math.round(18*s)}px ${SANS}`;ctx.fillStyle='rgba(255,255,255,.8)';ctx.fillText('버추얼 갤러리는 프로필 링크에서',box.left,y);}
  ctx.restore();
 }
+// The B-roll style's cards on black: the artist's name revealed beat by beat, a work's title, and
+// the end card with a QR code to the gallery. `beat` sets the pace of the reveal.
+export function nameTokens(name){
+ const words=String(name||'').trim().split(/\s+/).filter(Boolean);
+ // A one-word name (most Korean names) is revealed a character at a time.
+ return words.length===1&&[...words[0]].length<=8?{tokens:[...words[0]],joiner:''}:{tokens:words,joiner:' '};
+}
+const punch=(ctx,w,h,age)=>{const k=1+.07*Math.max(0,1-age/.16);ctx.translate(w/2,h/2);ctx.scale(k,k);ctx.translate(-w/2,-h/2);};
+export function brollCard(canvas,shot,time,{artist,total,beat,qr}){
+ const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height,s=w/720,box=textLayout(w,h),age=time-shot.start;
+ ctx.fillStyle='#0b0b0b';ctx.fillRect(0,0,w,h);ctx.save();ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';
+ if(shot.kind==='name'){
+  const {tokens,joiner}=nameTokens(artist),unit=Math.min(beat,(shot.end-shot.start)/(tokens.length+1)),shown=Math.min(tokens.length,1+Math.floor(age/unit)),text=tokens.slice(0,shown).join(joiner);
+  ctx.font=`500 100px ${SANS}`;const size=Math.min(108*s,100*w*.84/Math.max(1,ctx.measureText(tokens.join(joiner)).width));
+  punch(ctx,w,h,age-(shown-1)*unit);ctx.font=`500 ${Math.round(size)}px ${SANS}`;ctx.fillText(text,w/2,h*.47);
+  if(shown===tokens.length){ctx.globalAlpha=clamp((age-(shown-1)*unit-.1)/.25,0,1);ctx.font=`500 ${Math.round(17*s)}px ${SANS}`;ctx.letterSpacing=`${Math.round(5*s)}px`;ctx.fillText('VIRTUAL GALLERY · UNFRAME',w/2,h*.47+size*.75);ctx.letterSpacing='0px';}
+ }else if(shot.kind==='card'){
+  punch(ctx,w,h,age);
+  ctx.font=`500 ${Math.round(19*s)}px ${SANS}`;ctx.letterSpacing=`${Math.round(4*s)}px`;ctx.globalAlpha=.75;ctx.fillText(`${String(shot.index+1).padStart(2,'0')} / ${String(total).padStart(2,'0')}`,w/2,h*.38);ctx.letterSpacing='0px';ctx.globalAlpha=1;
+  ctx.font=`600 ${Math.round(66*s)}px ${SERIF}`;const lines=wrapLines(shot.work.title||'',box.maxWidth*1.08,value=>ctx.measureText(value).width,3);
+  lines.forEach((line,i)=>ctx.fillText(line,w/2,h*.47+(i-(lines.length-1)/2)*78*s));
+ }else{
+  ctx.globalAlpha=clamp(age/.35,0,1);
+  ctx.font=`500 ${Math.round(17*s)}px ${SANS}`;ctx.letterSpacing=`${Math.round(5*s)}px`;ctx.fillText('VIRTUAL GALLERY · UNFRAME',w/2,h*.25);ctx.letterSpacing='0px';
+  ctx.font=`500 ${Math.round(60*s)}px ${SANS}`;textLines(ctx,artist,w/2,h*.31,box.maxWidth*1.1,70*s,2);
+  if(qr){const size=Math.round(250*s),cell=size/qr.count,x0=Math.round(w/2-size/2),y0=Math.round(h*.46),pad=Math.round(16*s);ctx.fillStyle='#fff';ctx.fillRect(x0-pad,y0-pad,size+pad*2,size+pad*2);ctx.fillStyle='#0b0b0b';for(let r=0;r<qr.count;r++)for(let c=0;c<qr.count;c++)if(qr.dark(r,c))ctx.fillRect(Math.floor(x0+c*cell),Math.floor(y0+r*cell),Math.ceil(cell),Math.ceil(cell));ctx.fillStyle='#fff';}
+  ctx.font=`500 ${Math.round(24*s)}px ${SANS}`;ctx.fillText('@unframe.kr',w/2,h*.46+(qr?290:40)*s);
+  ctx.font=`400 ${Math.round(19*s)}px ${SANS}`;ctx.globalAlpha*=.8;ctx.fillText('버추얼 갤러리는 프로필 링크에서',w/2,h*.46+(qr?326:76)*s);
+ }
+ ctx.restore();
+}
 // The split style's caption sits on a dark plate between the two panels.
 export function splitOverlay(canvas,shot,time,total,{title,subtitle,details=false},plate){
  const ctx=canvas.getContext('2d'),w=canvas.width,s=w/720,box=textLayout(w,canvas.height);
@@ -206,7 +238,7 @@ export function openReelStudio({room,artworks,exhibition,settings,galleryId=''})
  function videoLength(){return tourMode()?tourTimeline(tourScenes(selected.map(id=>{const art=artworks.find(work=>work.id===id)||{};return {id,kind:art.kind||'flat',wall:art.wall};}))).total:REEL_DURATION;}
  const seed=galleryId||exhibition.id||exhibition.title||'';
  const chosenStyle=()=>{const value=$('[data-style]').value;return value==='auto'?autoStyle(seed):value;};
- const STYLE_NOTES={tour:'입구에서 작품 앞으로 걸어가며 촬영합니다.',detail:'작품 가까이에서 천천히 촬영합니다.',beat:'박자마다 앵글이 바뀌는 짧은 컷으로 이어집니다. 글자는 위아래에 들어갑니다.',split:'위아래 두 화면이 한 작품을 함께 보여줍니다. 전체와 디테일, 두 곳의 디테일, 줌과 다른 앵글을 작품마다 바꿔 씁니다.'};
+ const STYLE_NOTES={tour:'입구에서 작품 앞으로 걸어가며 촬영합니다.',detail:'작품 가까이에서 천천히 촬영합니다.',beat:'박자마다 앵글이 바뀌는 짧은 컷으로 이어집니다. 글자는 위아래에 들어갑니다.',split:'위아래 두 화면이 한 작품을 함께 보여줍니다. 전체와 디테일, 두 곳의 디테일, 줌과 다른 앵글을 작품마다 바꿔 씁니다.',broll:'음악 박자에 맞춘 빠른 편집. 작가명·작품명 카드, 손에 든 카메라, 조명이 켜지는 오프닝, QR 엔딩. 음악을 넣으면 가장 잘 어울립니다.'};
  const showStyle=()=>{const style=chosenStyle();$('[data-style-note]').textContent=($('[data-style]').value==='auto'?`이 갤러리: ${REEL_STYLES[style]} · `:'')+STYLE_NOTES[style];};
  $('[data-style]').addEventListener('change',showStyle);
  function syncMode(){
@@ -292,13 +324,29 @@ export function openReelStudio({room,artworks,exhibition,settings,galleryId=''})
   let recorder,stream,chunks=[],started=0,frame=0,cancelled=false,player=null;progress.value=0;$('[data-preview-label]').textContent=record?'영상 촬영 중':'미리보기 재생 중';
   status.textContent='글꼴을 준비하고 있습니다…';
   await Promise.all([document.fonts.load(`600 44px ${SERIF}`),document.fonts.load(`400 23px ${SANS}`),document.fonts.load(`500 17px ${SANS}`)]).catch(()=>{});
-  let qr=null;if(tour){status.textContent='QR 코드를 만들고 있습니다…';qr=await qrFor(location.origin+location.pathname).catch(()=>null);}
+  const broll=!tour&&style==='broll';
+  let qr=null;if(tour||broll){status.textContent='QR 코드를 만들고 있습니다…';qr=await qrFor(location.origin+location.pathname).catch(()=>null);}
   const tourInfo={title:text.title,artist:settings.artistName||exhibition.artists||'',dates:text.dates,qr};progress.max=length;
   status.textContent=plan?'영상을 만들고 있습니다. 다른 탭을 봐도 계속 진행됩니다.':record?'영상 촬영 중입니다. 화면을 열어두세요.':`${Math.round(length)}초 미리보기 중입니다.`;
   // Paints the frame for `time` (seconds) into the canvas: camera, film look, captions.
   const styled=!tour&&['beat','split'].includes(style),panels=splitPanels(canvas.width,canvas.height),styleCtx={...styleContext(seed,withMusic?music.bpm:null,obstacles),aspects:{top:panels.top.w/panels.top.h,bottom:panels.bottom.w/panels.bottom.h}};
+  // B-roll: the cut sheet on the music's beat grid (or 100 BPM without music); the offline encoder
+  // adds motion blur by averaging several renders across each frame's shutter when the camera moves.
+  const cuts=broll?brollSheet(works,{bpm:onBeat?music.bpm:null,phase:onBeat?music.phase:0,length,seed}):null;
+  const brollInfo={artist:settings.artistName||exhibition.artists||works[0]?.artist||'',total:works.length,beat:cuts?.beat||.6,qr},blur=!!plan,sub=blur&&broll?Object.assign(document.createElement('canvas'),{width:canvas.width,height:canvas.height}):null;
+  const drawBroll=time=>{
+   const shot=brollShot(cuts.sheet,time),camera=t=>brollView(shot,t,info.room,{seed,obstacles});room.reelLights(lightsLevel(shot,time,cuts.beat));
+   const view=camera(time);if(!view)return brollCard(canvas,shot,time,brollInfo);
+   let times=[time];
+   if(sub){const span=1/60,a=camera(Math.max(shot.start,time-span/2)),b=camera(Math.min(shot.end-1e-4,time+span/2)),samples=Math.max(1,Math.min(6,Math.ceil(viewSpeed(a,b)/.0035)));times=shutterTimes(shot,time,1/30,samples);}
+   if(times.length===1)room.renderReelFrame(canvas,view);
+   else{const ctx=canvas.getContext('2d');times.forEach((t,i)=>{room.renderReelFrame(sub,camera(t));ctx.globalAlpha=1/(i+1);ctx.drawImage(sub,0,0);});ctx.globalAlpha=1;}
+   if(film)filmLook(canvas);
+   if(shot.kind==='hero')bandOverlay(canvas,{type:'art',work:shot.work,index:shot.index,start:shot.start,end:shot.end},time,works.length,text);
+  };
   const draw=time=>{
-   if(tour){const {shot,view}=tourCamera(time,line,info.room,canvas.width/canvas.height);if(view){room.renderReelFrame(canvas,view);if(film)filmLook(canvas);}else{const ctx=canvas.getContext('2d');ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);}tourOverlay(canvas,shot,tourInfo);}
+   if(broll)drawBroll(time);
+   else if(tour){const {shot,view}=tourCamera(time,line,info.room,canvas.width/canvas.height);if(view){room.renderReelFrame(canvas,view);if(film)filmLook(canvas);}else{const ctx=canvas.getContext('2d');ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);}tourOverlay(canvas,shot,tourInfo);}
    else if(styled){
     const shot=reelShot(time,works,timeline),frame=styleFrame(style,time,shot,works,info.room,styleCtx);
     if(frame.split){
@@ -342,7 +390,7 @@ export function openReelStudio({room,artworks,exhibition,settings,galleryId=''})
     status.textContent=kind.instagram?'영상이 완성되었습니다. 재생해 확인한 뒤 다운로드하세요.':'영상이 완성되었습니다. 이 브라우저는 WebM으로 저장하므로 인스타그램에 올리기 전에 MP4로 변환해주세요.';
    }
   }catch(error){if(recorder&&recorder.state!=='inactive')recorder.stop();status.textContent=error.message||'촬영을 완료하지 못했습니다.';}
-  finally{abort=null;player?.stop();room.endReel();if(stream)stream.getTracks().forEach(track=>track.stop());setBusy(false);$('[data-preview-label]').textContent=cancelled?'촬영이 취소되었습니다.':shapeLabel();}
+  finally{abort=null;player?.stop();room.reelLights?.(null);room.endReel();if(stream)stream.getTracks().forEach(track=>track.stop());setBusy(false);$('[data-preview-label]').textContent=cancelled?'촬영이 취소되었습니다.':shapeLabel();}
  }
  restore();syncMode();showOrder();showStyle();$('[data-preview-label]').textContent='작품을 선택하고 미리보기를 시작하세요.';
  $('[data-preview]').onclick=()=>run(false);$('[data-record]').onclick=()=>run(true);$('[data-cancel]').onclick=()=>abort?.();dialog.showModal();

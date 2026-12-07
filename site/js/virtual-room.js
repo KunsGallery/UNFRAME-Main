@@ -1463,9 +1463,9 @@ function lightPoolTexture(){
 function lightPool(placement,texture){
  const group=new THREE.Group(),[x,z]=placement.position,radius=Math.max(placement.span,placement.art.depthCm/100)/2+.7;
  const floor=new THREE.Mesh(new THREE.PlaneGeometry(radius*2,radius*2),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false}));
- floor.rotation.x=-Math.PI/2;floor.position.set(x,.006,z);group.add(floor);
+ floor.rotation.x=-Math.PI/2;floor.position.set(x,.006,z);floor.name='light-pool';group.add(floor);
  const beam=new THREE.Mesh(new THREE.CylinderGeometry(.06,radius*.8,4,32,1,true),new THREE.MeshBasicMaterial({color:0xffd9a8,transparent:true,opacity:.035,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,toneMapped:false}));
- beam.position.set(x,2,z);group.add(beam);return group;
+ beam.position.set(x,2,z);beam.name='light-pool';group.add(beam);return group;
 }
 function artworkView(app,art){
  const height=window.innerHeight,headerBottom=document.querySelector('.top-header').getBoundingClientRect().bottom;
@@ -1687,5 +1687,18 @@ export function mountRoom(settings,works,{onDocument:openDocument}={}){
   }
   finally{if(single)endReel();}
  };
- return {enter,updateArtworkImage,captureEntry,captureWall,reelInfo,beginReel,renderReelFrame,endReel,applyLook:({theme,wallColor})=>{GalleryApp.setTheme(theme);GalleryApp.materials.walls.color.set(wallColor);},close:()=>GalleryApp.closeModal(),inspect:id=>{const art=artworksData.find(work=>work.id===id);if(art){document.getElementById('start-overlay').classList.add('hidden');GalleryApp.inspectArtwork(art);}},stop};
+ // The artwork lights for a reel: `level` 0 to 1 switches them on in order of distance from the
+ // entrance (spotlights and the baked or floor light pools alike); null restores them all.
+ let reelLightList=null;
+ const reelLights=level=>{
+  if(level==null){reelLightList?.forEach(item=>item.set(1));reelLightList=null;return;}
+  if(!reelLightList){
+   const [ex,ez]=entryView(roomOf(gallerySettings)).position,list=[],spot=new THREE.Vector3();
+   for(const light of GalleryApp.spotlights){const base=light.intensity;light.getWorldPosition(spot);list.push({at:Math.hypot(spot.x-ex,spot.z-ez),set:k=>{light.intensity=base*k;}});}
+   GalleryApp.scene.traverse(node=>{if(node.name!=='light-pool'||!node.material?.color)return;const base=node.material.color.clone();node.getWorldPosition(spot);list.push({at:Math.hypot(spot.x-ex,spot.z-ez),set:k=>{node.material.color.copy(base).multiplyScalar(k);}});});
+   reelLightList=list.sort((a,b)=>a.at-b.at);
+  }
+  const count=reelLightList.length;reelLightList.forEach((item,i)=>item.set(level>=(i+1)/count-1e-9?1:0));
+ };
+ return {enter,updateArtworkImage,captureEntry,captureWall,reelInfo,beginReel,renderReelFrame,endReel,reelLights,applyLook:({theme,wallColor})=>{GalleryApp.setTheme(theme);GalleryApp.materials.walls.color.set(wallColor);},close:()=>GalleryApp.closeModal(),inspect:id=>{const art=artworksData.find(work=>work.id===id);if(art){document.getElementById('start-overlay').classList.add('hidden');GalleryApp.inspectArtwork(art);}},stop};
 }
