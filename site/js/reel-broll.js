@@ -2,9 +2,9 @@ import {subject,fillDistance,fitDistance,cameraBounds,clear,at,facePoint,hashSee
 // The B-roll reel: short-form editing on the music's beat grid, in the manner of the gallery's own
 // shorts. Every cut lands on a beat; shots last one beat (flashes), two beats (details) or a bar
 // (hero shots), with a burst of one-beat cuts near the end. Title cards on black carry the
-// artist's name and the work titles, and the camera behaves like one held in the hand: it drifts
-// and breathes, moves at a steady pace that matches from shot to shot, keeps one screen direction
-// through a sequence, and is filmed with motion blur.
+// artist's name and the work titles. The camera glides without shake (a hand-held wobble looks
+// wrong in a modelled room), moves at a steady pace that matches from shot to shot, keeps one
+// screen direction through a sequence, and is filmed with motion blur.
 //
 // The sheet:   hook      – flashes of surface detail, then the artist's name word by word
 //              reveal    – the room, its lights switching on in step with the music
@@ -99,18 +99,6 @@ export const PACE={flash:.3,detail:.18,edge:.24,drift:.12};
 const smooth=p=>p*p*(3-2*p);
 // Width of the picture at `distance` with the portrait frame and this lens.
 const visible=(distance,fov=FOV)=>2*distance*Math.tan(fov*Math.PI/360)*PORTRAIT;
-// A hand-held camera: slow drift and breathing with a little faster shake, as small offsets of the
-// camera and its aim. `amount` 1 is a steady hand close up; the aim moves in proportion to the
-// distance, so the frame shakes by an angle, not by centimetres.
-export function handheld(time,seed,amount=1){
- const rnd=random(hashSeed(`hand:${seed}`)),wave=(f,a)=>a*Math.sin(2*Math.PI*f*time+rnd()*6.283);
- const axis=()=>wave(.23,1)+wave(.61,.55)+wave(1.7,.22)+wave(3.9,.08);
- return {move:[axis()*.006*amount,axis()*.004*amount,axis()*.006*amount],aim:[axis()*.0045*amount,axis()*.0035*amount,axis()*.0045*amount],roll:axis()*.0025*amount};
-}
-function shake(view,time,seed,amount){
- const h=handheld(time,seed,amount),d=Math.hypot(...view.target.map((v,i)=>v-view.position[i]));
- return {...view,position:view.position.map((v,i)=>v+h.move[i]),target:view.target.map((v,i)=>v+h.aim[i]*d),roll:(view.roll||0)+h.roll};
-}
 // A close detail of the surface sliding past, raked a little so brush marks and edges catch light.
 // `side` +1 slides the picture to the right (the camera moves along the wall's tangent, screen left).
 function macro(s,p,point,side,duration,pace,span=.22){
@@ -149,14 +137,13 @@ function revealView(p,room,focus,side=1){
  const position=[focus.point[0]+nx*d-nz*sway,1.6,focus.point[1]+nz*d+nx*sway];
  return {position,target:[focus.point[0]-nz*sway*.4,1.5,focus.point[1]+nx*sway*.4],fov:56};
 }
-// How much each kind of shot shakes: close details most, the hero shot least.
-const SHAKE={flash:1.4,detail:1.1,hero:.55,reveal:.9,outro:.7};
+// Shots filmed in the room; the rest are cards on black.
+const FILMED=new Set(['flash','detail','hero','reveal','outro']);
 // The camera for one moment, or null for a card on black (name, title card, end card).
-export function brollView(shot,time,room,{seed='',obstacles=[]}={}){
- if(!(shot.kind in SHAKE))return null;
+export function brollView(shot,time,room,{obstacles=[]}={}){
+ if(!FILMED.has(shot.kind))return null;
  const p=clamp((time-shot.start)/(shot.end-shot.start),0,1),view=shotView(shot,p,room);
- const shaken=shake(view,time,`${seed}:${shot.kind}:${shot.start.toFixed(2)}`,SHAKE[shot.kind]);
- return {...shaken,position:clear(shaken.position,obstacles,shot.work?subject(shot.work).centre:null,cameraBounds(room))};
+ return {...view,position:clear(view.position,obstacles,shot.work?subject(shot.work).centre:null,cameraBounds(room))};
 }
 // The room's artwork lights during the reveal: dark for its first half beat, then switching on in
 // half-beat steps until all are on after a beat and a half. null elsewhere (lights as they are).

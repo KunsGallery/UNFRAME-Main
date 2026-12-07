@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {brollGrid,brollSheet,brollShot,brollView,revealFocus,handheld,lightsLevel,shutterTimes,viewSpeed,BROLL_BPM} from '../js/reel-broll.js';
+import {brollGrid,brollSheet,brollShot,brollView,revealFocus,lightsLevel,shutterTimes,viewSpeed,BROLL_BPM} from '../js/reel-broll.js';
 import {cameraBounds,subject,REEL_STYLES,AUTO_STYLES} from '../js/reel-styles.js';
 import {nameTokens} from '../js/virtual-reel.js';
 import {ROOMS,emptyArtwork} from '../js/virtual-model.js';
@@ -82,8 +82,16 @@ test('cuts flow: the picture keeps a steady pace and one direction from shot to 
   }
  }
 });
-test('hand-held motion is small and the lights switch on in steps',()=>{
- for(let t=0;t<10;t+=.37){const h=handheld(t,'s',1.4);assert.ok(h.move.every(v=>Math.abs(v)<.015)&&h.aim.every(v=>Math.abs(v)<.012)&&Math.abs(h.roll)<.006);}
+test('the camera glides without shake and the lights switch on in steps',()=>{
+ for(const seed of ['g1','g2','g3']){const {sheet}=brollSheet(pool.slice(0,4),{bpm:100,seed});
+  for(const shot of sheet){
+   // Level moves (a truck along the wall, a push or drift) keep the camera exactly at the work's height.
+   const level=(shot.kind==='detail'&&shot.shot==='edge')||(shot.kind==='hero'&&shot.shot!=='arc');
+   for(let t=shot.start+.01;t<shot.end;t+=.13){const view=brollView(shot,t,room);if(!view)continue;
+    assert.ok(!view.roll,`${shot.kind} rolls`);
+    if(level)assert.ok(Math.abs(view.position[1]-subject(shot.work).centre[1])<1e-9&&Math.abs(view.target[1]-subject(shot.work).centre[1])<1e-9,`${seed} ${shot.shot} wobbles at ${t.toFixed(2)}`);}
+  }
+ }
  const reveal={kind:'reveal',start:4,end:6.4};
  assert.equal(lightsLevel(reveal,4.1,.6),0,'dark as the room appears');assert.equal(lightsLevel(reveal,5.0,.6),1);assert.equal(lightsLevel({kind:'hero',start:0,end:2},1,.6),null);
  const levels=[4.1,4.4,4.7,5.0].map(t=>lightsLevel(reveal,t,.6));assert.deepEqual(levels.map(v=>+v.toFixed(3)),[0,.333,.667,1]);

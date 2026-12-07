@@ -240,7 +240,7 @@ export function openReelStudio({room,artworks,exhibition,settings,galleryId=''})
  function videoLength(){return tourMode()?tourTimeline(tourScenes(selected.map(id=>{const art=artworks.find(work=>work.id===id)||{};return {id,kind:art.kind||'flat',wall:art.wall};}))).total:REEL_DURATION;}
  const seed=galleryId||exhibition.id||exhibition.title||'';
  const chosenStyle=()=>{const value=$('[data-style]').value;return value==='auto'?autoStyle(seed):value;};
- const STYLE_NOTES={tour:'입구에서 작품 앞으로 걸어가며 촬영합니다.',detail:'작품 가까이에서 천천히 촬영합니다.',beat:'박자마다 앵글이 바뀌는 짧은 컷으로 이어집니다. 글자는 위아래에 들어갑니다.',split:'위아래 두 화면이 한 작품을 함께 보여줍니다. 전체와 디테일, 두 곳의 디테일, 줌과 다른 앵글을 작품마다 바꿔 씁니다.',broll:'음악 박자에 맞춘 빠른 편집. 작가명·작품명 카드, 손에 든 카메라, 조명이 켜지는 오프닝, QR 엔딩. 음악을 넣으면 가장 잘 어울립니다.'};
+ const STYLE_NOTES={tour:'입구에서 작품 앞으로 걸어가며 촬영합니다.',detail:'작품 가까이에서 천천히 촬영합니다.',beat:'박자마다 앵글이 바뀌는 짧은 컷으로 이어집니다. 글자는 위아래에 들어갑니다.',split:'위아래 두 화면이 한 작품을 함께 보여줍니다. 전체와 디테일, 두 곳의 디테일, 줌과 다른 앵글을 작품마다 바꿔 씁니다.',broll:'음악 박자에 맞춘 빠른 편집. 작가명·작품명 카드, 흔들림 없이 흐르는 카메라, 조명이 켜지는 오프닝, QR 엔딩. 음악을 넣으면 가장 잘 어울립니다.'};
  const showStyle=()=>{const style=chosenStyle();$('[data-style-note]').textContent=($('[data-style]').value==='auto'?`이 갤러리: ${REEL_STYLES[style]} · `:'')+STYLE_NOTES[style];};
  $('[data-style]').addEventListener('change',showStyle);
  function syncMode(){
