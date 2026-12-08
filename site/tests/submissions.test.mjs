@@ -70,7 +70,7 @@ test('entrance image survives settings edits and is copied on approval',async()=
  await assert.rejects(saveSubmissionPreview(id,{path:from}),/심사/);
  const copied=[];const galleryId=await approveSubmission(id,{publish:true,copy:async pairs=>copied.push(...pairs)});
  const to=`virtualGalleries/${galleryId}/preview/12345678-1234-1234-1234-123456789012.jpeg`;
- assert.equal((await getVirtualGallery(galleryId,{admin:true})).settings.previewImage.path,to);assert.ok(copied.some(pair=>pair.from===from&&pair.to===to));delete globalThis.localStorage;
+ assert.equal((await getVirtualGallery(galleryId,{admin:true})).settings.previewImage.path,to);assert.ok(copied.some(pair=>pair.from===from&&pair.to===to));assert.ok(copied.every(pair=>pair.label?.title));delete globalThis.localStorage;
 });
 test('invited artist uploads, requests review and staff approval publishes a new artist gallery',async()=>{
  memoryStorage();
@@ -92,7 +92,7 @@ test('invited artist uploads, requests review and staff approval publishes a new
  assert.equal(gallery.settings.theme,'wood');assert.equal(gallery.settings.exhibitionId,'resonance');
  assert.equal(gallery.artworks.length,1);assert.equal(gallery.artworks[0].year,'2026');assert.equal(gallery.artworks[0].medium,'캔버스에 유채');
  assert.match(gallery.artworks[0].image.path,new RegExp(`^virtualGalleries/${galleryId}/a1/`));
- assert.deepEqual(copied,[{from:art.image.path,to:gallery.artworks[0].image.path}]);
+ assert.deepEqual(copied,[{from:art.image.path,to:gallery.artworks[0].image.path,label:{artist:'김하늘',exhibition:exhibition.title,title:art.title}}]);
  assert.equal(await getInvite(invite.id),null);assert.equal(await getSubmission(invite.id),null);
  assert.deepEqual((await myGalleries()).map(item=>item.id),[galleryId]);
  delete globalThis.localStorage;

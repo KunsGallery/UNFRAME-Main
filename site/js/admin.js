@@ -3,6 +3,7 @@ import {productsDashboard,resetProductsSession} from './admin-products.js';
 import {loadViewingRoom} from './exhibition-viewing-room.js';
 import {adminVirtual} from './admin-virtual.js';
 import {listPending,purgeExpiredSubmissions} from './submission-store.js';
+import {labelAllMedia} from './media-labels.js';
 import {pendingNoticeHTML,bindReviewButtons} from './admin-submissions.js';
 import {exhibitionView,bindExhibitionImages} from './exhibition-view.js';
 import {VENUES,venueChoice,venueName} from './exhibition-editor-model.js';
@@ -30,14 +31,22 @@ async function showSubmissionQueue(){
   if(html&&toolbar&&!$('.pending-notice')){toolbar.insertAdjacentHTML('beforebegin',html);bindReviewButtons(dashboard);}
  }catch(error){console.warn('작가 업로드 상태를 확인하지 못했습니다.',error);}
 }
+// Tags every file stored before uploads carried names (artist, work, exhibition) in R2.
+async function labelMedia(){
+ const button=$('#label-media');if(!confirm('저장된 모든 전시·작가 파일에 이름표를 붙일까요? 파일 수에 따라 몇 분 걸릴 수 있습니다.'))return;
+ button.disabled=true;
+ try{const {files,labelled,missing}=await labelAllMedia((done,total)=>{button.textContent=done?`이름표 붙이는 중 ${done}/${total}`:`파일 찾는 중… ${total}개`;});toast(`파일 ${files}개 중 ${labelled}개에 이름표를 붙였습니다.${missing?` 저장소에 없는 파일 ${missing}개는 건너뛰었습니다.`:''}`);}
+ catch(error){toast(error.message);}
+ finally{button.disabled=false;button.textContent='파일 이름표 붙이기';}
+}
 async function dashboard() {
  const expectedUser=user;
  try{records=await hydrateImages(await listExhibitions(true),false);}catch(error){authView('전시를 불러오지 못했습니다. 계정 권한과 Firebase 설정을 확인해주세요.');return;}
  if(!demo&&user!==expectedUser)return;
  current=null;dirty=false;
- $('#main').innerHTML=`<section class="admin-wrap"><div class="admin-title"><div><h1>전시 관리</h1><p>${demo?'샘플 관리자 체험 중':e(user?.email)} · 전시 ${records.length}개</p></div><div class="actions"><button id="manage-highlights" class="button secondary">프로젝트 소식 · 추가 슬라이드</button><button id="new" class="button">새 전시 등록</button><button id="signout" class="button secondary">${demo?'체험 종료':'로그아웃'}</button></div></div><nav class="admin-product-tabs" aria-label="관리 영역"><button aria-current="page">전시 관리</button><button id="manage-products">상품 관리</button></nav><div class="notice"><strong>전시는 한 번만 등록하면 됩니다.</strong><br>공개한 현재 전시는 대표 이미지·제목·기간을 사용해 메인 히어로에 자동 표시됩니다. 히어로용 재등록은 필요 없습니다. 전시 종료일이 지나면 메인에서 자동으로 내려가고 아카이브에 남습니다. 진행 중인 전시가 보이지 않으면 시작일·종료일을 확인해주세요. 프로젝트 소식 · 추가 슬라이드는 전시 외 소식과 버추얼 갤러리를 등록하는 메뉴입니다.</div>${demo?'<div class="notice">샘플 체험 · 이 브라우저에서만 저장됩니다. 실제 운영 모드에서는 승인된 Google 계정만 전시를 관리할 수 있습니다. <button id="reset" class="text-link">샘플 초기화</button></div>':''}<div class="admin-toolbar"><label><span class="sr-only">전시 검색</span><input id="admin-search" type="search" placeholder="전시 제목·작가 검색" value="${e(query)}"></label><label><span class="sr-only">게시 상태</span><select id="admin-filter"><option value="all">전체 상태</option><option value="published">게시됨</option><option value="draft">임시 저장</option></select></label></div><div class="table-scroll"><table class="admin-table"><thead><tr><th>전시</th><th>기간</th><th class="location-col">전시 상태</th><th>게시 상태</th><th>관리</th></tr></thead><tbody id="admin-rows"></tbody></table></div><div id="admin-empty" class="empty" hidden><h3>등록된 전시가 없습니다.</h3><p>새 전시를 등록하거나 검색 조건을 바꿔보세요.</p></div></section>`;
+ $('#main').innerHTML=`<section class="admin-wrap"><div class="admin-title"><div><h1>전시 관리</h1><p>${demo?'샘플 관리자 체험 중':e(user?.email)} · 전시 ${records.length}개</p></div><div class="actions">${demo?'':'<button id="label-media" class="button secondary" title="R2에 저장된 기존 파일에 작가·작품·전시 이름을 붙입니다">파일 이름표 붙이기</button>'}<button id="manage-highlights" class="button secondary">프로젝트 소식 · 추가 슬라이드</button><button id="new" class="button">새 전시 등록</button><button id="signout" class="button secondary">${demo?'체험 종료':'로그아웃'}</button></div></div><nav class="admin-product-tabs" aria-label="관리 영역"><button aria-current="page">전시 관리</button><button id="manage-products">상품 관리</button></nav><div class="notice"><strong>전시는 한 번만 등록하면 됩니다.</strong><br>공개한 현재 전시는 대표 이미지·제목·기간을 사용해 메인 히어로에 자동 표시됩니다. 히어로용 재등록은 필요 없습니다. 전시 종료일이 지나면 메인에서 자동으로 내려가고 아카이브에 남습니다. 진행 중인 전시가 보이지 않으면 시작일·종료일을 확인해주세요. 프로젝트 소식 · 추가 슬라이드는 전시 외 소식과 버추얼 갤러리를 등록하는 메뉴입니다.</div>${demo?'<div class="notice">샘플 체험 · 이 브라우저에서만 저장됩니다. 실제 운영 모드에서는 승인된 Google 계정만 전시를 관리할 수 있습니다. <button id="reset" class="text-link">샘플 초기화</button></div>':''}<div class="admin-toolbar"><label><span class="sr-only">전시 검색</span><input id="admin-search" type="search" placeholder="전시 제목·작가 검색" value="${e(query)}"></label><label><span class="sr-only">게시 상태</span><select id="admin-filter"><option value="all">전체 상태</option><option value="published">게시됨</option><option value="draft">임시 저장</option></select></label></div><div class="table-scroll"><table class="admin-table"><thead><tr><th>전시</th><th>기간</th><th class="location-col">전시 상태</th><th>게시 상태</th><th>관리</th></tr></thead><tbody id="admin-rows"></tbody></table></div><div id="admin-empty" class="empty" hidden><h3>등록된 전시가 없습니다.</h3><p>새 전시를 등록하거나 검색 조건을 바꿔보세요.</p></div></section>`;
  showSubmissionQueue();
- $('#manage-products').onclick=()=>productsDashboard(dashboard);$('#manage-highlights').onclick=()=>highlightsDashboard(dashboard);$('#new').onclick=()=>editor(empty());$('#signout').onclick=async()=>{await logout();demoEntered=false;user=null;authView();};
+ $('#manage-products').onclick=()=>productsDashboard(dashboard);if($('#label-media'))$('#label-media').onclick=labelMedia;$('#manage-highlights').onclick=()=>highlightsDashboard(dashboard);$('#new').onclick=()=>editor(empty());$('#signout').onclick=async()=>{await logout();demoEntered=false;user=null;authView();};
  $('#admin-search').oninput=event=>{query=event.target.value;renderRows();};$('#admin-filter').value=filter;$('#admin-filter').onchange=event=>{filter=event.target.value;renderRows();};
  if($('#reset'))$('#reset').onclick=async()=>{if(await confirmDelete('샘플을 초기화할까요?','이 브라우저에서 작성한 샘플 전시와 이미지는 지워집니다.')){await resetDemo();await dashboard();toast('샘플 데이터를 초기화했습니다.');}};
  renderRows();

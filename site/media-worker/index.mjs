@@ -52,10 +52,35 @@ async function copySubmissionImages(request,env,token,fetcher){
  const pairs=items.map(item=>{
   const from=parsePath('/media/'+item?.from),to=parsePath('/media/'+item?.to);
   if(from?.collection!=='virtualSubmissions'||to?.collection!=='virtualGalleries'||from.artId!==to.artId||from.key.split('/').at(-1)!==to.key.split('/').at(-1))fail(400,'승인 이미지 경로를 확인해주세요.');
-  return {from,to};
+  return {from,to,label:cleanLabel(item.label)};
  });
- for(const {from,to} of pairs){const object=await env.MEDIA.get(from.key);if(!object)fail(404,'복사할 이미지를 찾을 수 없습니다.');await env.MEDIA.put(to.key,object.body,{httpMetadata:{contentType:to.type}});}
+ for(const {from,to,label} of pairs){const object=await env.MEDIA.get(from.key);if(!object)fail(404,'복사할 이미지를 찾을 수 없습니다.');await env.MEDIA.put(to.key,object.body,{httpMetadata:{contentType:to.type},customMetadata:{...object.customMetadata,...label}});}
  return pairs.length;
+}
+// Staff-only: tags files stored before name tags existed. R2 cannot change metadata in place, so
+// each file is written again with the same body and content type plus the merged tag.
+async function labelStored(request,env,token,fetcher){
+ await staff(env,token,fetcher);
+ let items;try{({items}=await request.json());}catch{fail(400,'이름표 요청을 확인해주세요.');}
+ if(!Array.isArray(items)||!items.length||items.length>20)fail(400,'이름표를 붙일 파일은 1~20개여야 합니다.');
+ const targets=items.map(item=>{const path=parsePath('/media/'+item?.path);if(!path)fail(400,'파일 경로를 확인해주세요.');return {path,label:cleanLabel(item.label)};});
+ let labelled=0,missing=0;
+ for(const {path,label} of targets){
+  const object=await env.MEDIA.get(path.key);if(!object){missing++;continue;}
+  await env.MEDIA.put(path.key,object.body,{httpMetadata:object.httpMetadata||{contentType:path.type},customMetadata:{...object.customMetadata,...label}});labelled++;
+ }
+ return {labelled,missing};
+}
+// The label the site sends with an upload (artist, title, exhibition, file), stored as R2 custom
+// metadata so the dashboard shows whose file it is. Only a name tag: never used for access.
+const LABEL_KEYS=['artist','title','exhibition','file'];
+export function mediaLabel(header){
+ try{return cleanLabel(JSON.parse(decodeURIComponent(header||'')));}catch{return {};}
+}
+export function cleanLabel(raw){
+ const label={};if(!raw||typeof raw!=='object')return label;
+ for(const key of LABEL_KEYS){const value=raw[key];if(typeof value==='string'){const text=value.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,120);if(text)label[key]=text;}}
+ return label;
 }
 export function parsePath(path){
  // A gallery's documents (the artist's CV and the checklist): staff upload them, visitors read them.
@@ -68,7 +93,7 @@ export function parsePath(path){
 export async function handle(request,env,fetcher=fetch){
  const origin=request.headers.get('Origin'),allowed=(env.ALLOWED_ORIGINS||'').split(',');
  const headers=new Headers({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Vary':'Origin'});
- if(origin&&allowed.includes(origin)){headers.set('Access-Control-Allow-Origin',origin);headers.set('Access-Control-Allow-Headers','Authorization, Content-Type');headers.set('Access-Control-Allow-Methods','GET, PUT, POST, DELETE, OPTIONS');}
+ if(origin&&allowed.includes(origin)){headers.set('Access-Control-Allow-Origin',origin);headers.set('Access-Control-Allow-Headers','Authorization, Content-Type, X-Media-Label');headers.set('Access-Control-Allow-Methods','GET, PUT, POST, DELETE, OPTIONS');}
  const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:new Headers([...headers,['Content-Type','application/json']])});
  try{
   if(origin&&!allowed.includes(origin))fail(403,'허용되지 않은 사이트입니다.');
@@ -88,6 +113,7 @@ export async function handle(request,env,fetcher=fetch){
   if(purge){if(request.method!=='POST')fail(405,'지원하지 않는 요청입니다.');await staff(env,token,fetcher);return json({deleted:await purgePrefix(env,`virtualSubmissions/${purge[1]}/`)});}
   const purgeGallery=/^\/purge-gallery\/([A-Za-z0-9_-]{1,100})$/.exec(url.pathname);
   if(purgeGallery){if(request.method!=='POST')fail(405,'지원하지 않는 요청입니다.');await staff(env,token,fetcher);return json({deleted:await purgePrefix(env,`virtualGalleries/${purgeGallery[1]}/`)});}
+  if(url.pathname==='/label'){if(request.method!=='POST')fail(405,'지원하지 않는 요청입니다.');return json(await labelStored(request,env,token,fetcher));}
   if(url.pathname==='/copy'){if(request.method!=='POST')fail(405,'지원하지 않는 요청입니다.');return json({copied:await copySubmissionImages(request,env,token,fetcher)});}
   const path=parsePath(url.pathname);if(!path)fail(404,'이미지를 찾을 수 없습니다.');
   if(path.collection==='virtualSubmissions'){
@@ -140,6 +166,6 @@ async function storeImage(request,env,path){
   const data=new Uint8Array(size);let offset=0;for(const chunk of chunks){data.set(chunk,offset);offset+=chunk.length;}
   const valid=model?new TextDecoder().decode(data.slice(0,4))==='glTF':pdf?new TextDecoder().decode(data.slice(0,5))==='%PDF-':path.type==='image/jpeg'?data[0]===255&&data[1]===216&&data[2]===255:path.type==='image/png'?[137,80,78,71,13,10,26,10].every((n,i)=>data[i]===n):new TextDecoder().decode(data.slice(0,4))==='RIFF'&&new TextDecoder().decode(data.slice(8,12))==='WEBP';
   if(!valid||size!==length)fail(415,model?'GLB 파일을 확인해주세요.':pdf?'PDF 파일을 확인해주세요.':'이미지 파일을 확인해주세요.');
-  await env.MEDIA.put(path.key,data,{httpMetadata:{contentType:path.type}});return {path:path.key};
+  await env.MEDIA.put(path.key,data,{httpMetadata:{contentType:path.type},customMetadata:mediaLabel(request.headers.get('X-Media-Label'))});return {path:path.key};
 }
 export default {fetch(request,env){return handle(request,env);}};

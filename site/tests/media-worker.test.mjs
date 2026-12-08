@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {handle,verifyToken,parsePath} from '../media-worker/index.mjs';
+import {handle,verifyToken,parsePath,mediaLabel} from '../media-worker/index.mjs';
 const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
 const jwk={...await crypto.subtle.exportKey('jwk',pair.publicKey),kid:'test'};
 const b64=value=>Buffer.from(typeof value==='string'?value:JSON.stringify(value)).toString('base64url');
@@ -173,4 +173,40 @@ test('staff PDF uploads must really be PDFs',async()=>{
  const put=body=>handle(new Request('https://media.example/media/'+p,{method:'PUT',headers:{Authorization:authorization,'Content-Type':'application/pdf','Content-Length':String(body.length)},body}),f.env,f.fetcher);
  assert.equal((await put(pdf)).status,200);
  assert.equal((await put(fake)).status,415);
+});
+
+// Folders are ids, so each stored file carries its artist, work and exhibition as R2 custom metadata.
+const label=value=>encodeURIComponent(JSON.stringify(value));
+test('uploads keep a name tag: artist, work, exhibition and file, cleaned and bounded',async()=>{
+ const f=artistFixture();
+ assert.equal((await handle(await subReq('PUT',{'X-Media-Label':label({artist:'강로사',title:'Off Beat',exhibition:'All I Want For Christmas Is Art',file:'offbeat.png',role:'admin'})}),f.env,f.fetcher)).status,200);
+ assert.deepEqual(f.stored[0].o.customMetadata,{artist:'강로사',title:'Off Beat',exhibition:'All I Want For Christmas Is Art',file:'offbeat.png'});
+ const plain=artistFixture();assert.equal((await handle(await subReq('PUT'),plain.env,plain.fetcher)).status,200);assert.deepEqual(plain.stored[0].o.customMetadata,{});
+ assert.deepEqual(mediaLabel('%E0%A4%A'),{});assert.deepEqual(mediaLabel(label(['x'])),{});
+ assert.deepEqual(mediaLabel(label({artist:' 김\n하늘 ',title:'x'.repeat(300),exhibition:7})),{artist:'김 하늘',title:'x'.repeat(120)});
+ const response=await handle(new Request('https://media.example/media/'+subPath,{method:'OPTIONS',headers:{Origin:'https://unframe-main.netlify.app'}}),f.env,f.fetcher);
+ assert.match(response.headers.get('Access-Control-Allow-Headers'),/X-Media-Label/);
+});
+test('approval copies keep the name tag and add the one staff send',async()=>{
+ const to='virtualGalleries/artist-x/art/12345678-1234-1234-1234-123456789012.png',f=artistFixture({staff:true});
+ f.env.MEDIA.get=async()=>({body:png,httpEtag:'"t"',customMetadata:{file:'offbeat.png',artist:'old'}});
+ assert.equal((await handle(await copyReq([{from:subPath,to,label:{artist:'강로사',title:'Off Beat'}}],await artistAuth()),f.env,f.fetcher)).status,200);
+ assert.deepEqual(f.stored[0].o.customMetadata,{file:'offbeat.png',artist:'강로사',title:'Off Beat'});
+});
+const labelReq=async(items,auth)=>new Request('https://media.example/label',{method:'POST',headers:{Authorization:auth,'Content-Type':'application/json'},body:JSON.stringify({items})});
+test('staff tag stored files in place, keeping body, type and earlier tags',async()=>{
+ const f=artistFixture({staff:true}),missingPath=subPath.replace('12345678','aaaaaaaa');
+ f.env.MEDIA.get=async k=>k.includes('aaaaaaaa-')?null:{body:png,httpEtag:'"t"',httpMetadata:{contentType:'image/png'},customMetadata:{file:'a.png'}};
+ const response=await handle(await labelReq([{path:subPath,label:{artist:'강로사',title:'Off Beat',role:'x'}},{path:missingPath,label:{artist:'강로사'}}],await artistAuth()),f.env,f.fetcher);
+ assert.equal(response.status,200);assert.deepEqual(await response.json(),{labelled:1,missing:1});
+ assert.equal(f.stored.length,1);assert.equal(f.stored[0].k,subPath);
+ assert.deepEqual(f.stored[0].o,{httpMetadata:{contentType:'image/png'},customMetadata:{file:'a.png',artist:'강로사',title:'Off Beat'}});
+});
+test('tagging is staff-only, bounded and refuses unknown paths',async()=>{
+ const artist=artistFixture();assert.equal((await handle(await labelReq([{path:subPath,label:{}}],await artistAuth()),artist.env,artist.fetcher)).status,403);
+ const f=artistFixture({staff:true});
+ assert.equal((await handle(await labelReq([{path:'../secret',label:{}}],await artistAuth()),f.env,f.fetcher)).status,400);
+ assert.equal((await handle(await labelReq(Array.from({length:21},()=>({path:subPath})),await artistAuth()),f.env,f.fetcher)).status,400);
+ assert.equal((await handle(await labelReq([],await artistAuth()),f.env,f.fetcher)).status,400);
+ assert.equal(f.stored.length,0);
 });

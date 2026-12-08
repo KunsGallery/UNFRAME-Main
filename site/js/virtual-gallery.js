@@ -239,7 +239,7 @@ async function show(id){
   if((submissionId||authorized||preview&&demo)&&!embedded.embed){
    const button=document.createElement('button');button.id='capture-entry';button.type='button';button.className='glass-btn';button.disabled=$('#enter-gallery-btn').disabled;button.textContent=t('vg.captureEntry');$('#start-info').after(button);
    button.onclick=async()=>{button.disabled=true;const old=data.settings.previewImage?.path;let image;
-    try{const blob=await room.captureEntry();image=await uploadImage(new File([blob],'gallery-entry.jpeg',{type:'image/jpeg'}),submissionId||id,()=>{},submissionId?'virtualSubmissions':'virtualGalleries','preview');
+    try{const blob=await room.captureEntry();image=await uploadImage(new File([blob],'gallery-entry.jpeg',{type:'image/jpeg'}),submissionId||id,()=>{},submissionId?'virtualSubmissions':'virtualGalleries','preview',{artist:data.settings.artistName,exhibition:data.settings.title,title:'gallery entrance'});
      if(submissionId)await saveSubmissionPreview(submissionId,image,{asStaff:await isStaff(await session())});else await saveGalleryPreview(id,image);
      data.settings.previewImage=image;if(old&&old!==image.path)await removeImage(old).catch(()=>{});alert(t('vg.captureSaved'));
     }catch(error){if(image?.path)await removeImage(image.path).catch(()=>{});alert(error.message||t('vg.captureFailed'));}finally{button.disabled=false;}

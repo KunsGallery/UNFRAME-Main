@@ -218,7 +218,8 @@ export async function approveSubmission(id,{publish,copy=copyImages,remove=remov
  const base=existing?.settings||defaultArtistGallery(exhibition,submission.artistName,order);
  const pairs=[],works=artworks.map(art=>{
   // Images and GLB models move from the submission folder into the gallery folder, keeping names.
-  const move=path=>{if(!isSubmissionPath(path,id))return path;const to=path.replace(`virtualSubmissions/${id}/`,`virtualGalleries/${galleryId}/`);pairs.push({from:path,to});return to;};
+  const label={artist:submission.artistName,exhibition:submission.exhibitionTitle,title:art.title};
+  const move=path=>{if(!isSubmissionPath(path,id))return path;const to=path.replace(`virtualSubmissions/${id}/`,`virtualGalleries/${galleryId}/`);pairs.push({from:path,to,label});return to;};
   const moved={...art,image:{...art.image,path:move(art.image?.path)}},previous=existing?.artworks.find(old=>old.id===art.id);
   for(const field of Object.keys(ARTWORK_ENGLISH))if(typeof previous?.[field]==='string')moved[field]=previous[field];
   if(art.model)moved.model={...art.model,path:move(art.model.path)};
@@ -226,7 +227,7 @@ export async function approveSubmission(id,{publish,copy=copyImages,remove=remov
  });
  if(pairs.length)await copy(pairs);
  const settings={...base,...submission.settings,artistEmail:submission.ownerEmail};
- if(submission.settings.previewImage?.path){const from=submission.settings.previewImage.path,to=from.replace(`virtualSubmissions/${id}/`,`virtualGalleries/${galleryId}/`);await copy([{from,to}]);settings.previewImage={path:to};}
+ if(submission.settings.previewImage?.path){const from=submission.settings.previewImage.path,to=from.replace(`virtualSubmissions/${id}/`,`virtualGalleries/${galleryId}/`);await copy([{from,to,label:{artist:submission.artistName,exhibition:submission.exhibitionTitle,title:'gallery entrance'}}]);settings.previewImage={path:to};}
  const published=publish||!!existing?.settings.published;
  if(published){layoutArtworks(works,settings.roomSize);placeObjects(works,settings.roomSize);}
  await saveVirtualSettings(galleryId,{...settings,published:!!existing?.settings.published&&published},existing?.artworks||[]);
