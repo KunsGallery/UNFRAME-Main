@@ -94,6 +94,7 @@ test('invited artist uploads, requests review and staff approval publishes a new
  assert.match(gallery.artworks[0].image.path,new RegExp(`^virtualGalleries/${galleryId}/a1/`));
  assert.deepEqual(copied,[{from:art.image.path,to:gallery.artworks[0].image.path,label:{artist:'김하늘',exhibition:exhibition.title,title:art.title}}]);
  assert.equal(await getInvite(invite.id),null);assert.equal(await getSubmission(invite.id),null);
+ assert.equal(gallery.settings.lastApproval.submission,invite.id,'the closed link can still say it was approved');assert.equal(typeof gallery.settings.lastApproval.published,'boolean');
  assert.deepEqual((await myGalleries()).map(item=>item.id),[galleryId]);
  delete globalThis.localStorage;
 });

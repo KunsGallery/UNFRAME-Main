@@ -1,5 +1,22 @@
 export const THEMES={white:'화이트',black:'블랙 헤링본','herringbone-wood':'우드 헤링본',wood:'내추럴 우드',urethane:'새틴 우레탄'};
 export const WALLS={front:'전면 벽',right:'우측 벽',left:'좌측 벽'};
+// A wall holds at most eight flat works (objects stand on the floor and do not count).
+export const WALL_LIMIT=8;
+export function wallCounts(artworks,exceptId=''){
+ const counts=Object.fromEntries(Object.keys(WALLS).map(wall=>[wall,0]));
+ for(const art of artworks)if(art.id!==exceptId&&art.kind!=='object'&&art.wall in counts)counts[art.wall]++;
+ return counts;
+}
+// A new work goes on the first wall with room, so a full front wall does not block the save.
+export function openWall(artworks,exceptId='',preferred='front'){
+ const counts=wallCounts(artworks,exceptId);
+ return [preferred,...Object.keys(WALLS)].find(wall=>counts[wall]<WALL_LIMIT)||preferred;
+}
+// Wall choices that show how full each wall is: "전면 벽 · 8/8 가득 참".
+export function wallLabels(artworks,exceptId=''){
+ const counts=wallCounts(artworks,exceptId);
+ return Object.fromEntries(Object.entries(WALLS).map(([wall,name])=>[wall,`${name} · ${counts[wall]}/${WALL_LIMIT}${counts[wall]>=WALL_LIMIT?' 가득 참':''}`]));
+}
 export const FRAMES={canvas:'캔버스 (테두리 없음)',black:'블랙 액자',white:'화이트 액자',wood:'오크 우드 액자',walnut:'월넛 우드 액자',gold:'골드 메탈 액자',silver:'실버 메탈 액자','floater-black':'블랙 플로터 액자','floater-wood':'오크 플로터 액자','classic-gold':'클래식 골드 액자','paper-black':'매트 액자 · 블랙','paper-oak':'매트 액자 · 오크','paper-float':'플로트 마운트','acrylic':'아크릴 샌드위치',none:'프레임 없음 (종이)'};
 // Mounts for works on paper. The mat is the board round the paper: none, or 4, 7 or 10 cm wide.
 export const PAPER_FRAMES=['paper-black','paper-oak','paper-float','acrylic'];
@@ -34,6 +51,7 @@ export const emptyArtwork=()=>({id:crypto.randomUUID(),title:'',titleEn:'',artis
 const bounded=(value,max,min=0)=>typeof value==='string'&&value.length>=min&&value.length<=max;
 const between=(value,min,max)=>Number.isFinite(value)&&value>=min&&value<=max;
 export function validateGallery(data,artworks=[]){
+ if(data.lastApproval!==undefined){const a=data.lastApproval;if(!a||typeof a!=='object'||!/^[A-Za-z0-9]{22}$/.test(a.submission||'')||typeof a.at!=='string'||typeof a.published!=='boolean')throw new Error('심사 기록 형식을 확인해주세요.');}
  if(['exhibitionId','artistName','order'].some(key=>Object.hasOwn(data,key))){
   if(!/^[A-Za-z0-9_-]{1,100}$/.test(data.exhibitionId||'')||!bounded(data.artistName,300,1)||!data.artistName.trim()||!Number.isInteger(data.order)||!between(data.order,0,1000000))throw new Error('연결 전시, 작가명과 갤러리 노출 순서를 확인해주세요.');
  }

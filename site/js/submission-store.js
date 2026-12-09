@@ -237,7 +237,8 @@ export async function approveSubmission(id,{publish,copy=copyImages,remove=remov
   if(!kept)await deleteVirtualArtwork(galleryId,old.id);
   for(const [path,next] of [[old.image?.path,kept?.image.path],[old.model?.path,kept?.model?.path]])if(path&&path!==next)await remove(path).catch(()=>{});
  }
- await saveVirtualSettings(galleryId,{...settings,published},works);
+ // The artist's link no longer opens the upload; this lets it say the upload was approved.
+ await saveVirtualSettings(galleryId,{...settings,published,lastApproval:{submission:id,at:nowISO(),published}},works);
  await deleteSubmission(id,{remove});
  return galleryId;
 }

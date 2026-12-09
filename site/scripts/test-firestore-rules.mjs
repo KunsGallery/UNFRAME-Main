@@ -96,6 +96,9 @@ await expectStatus('seed virtual parent exhibition',200,request(`exhibitions/${e
 await expectStatus('artwork requires gallery root',403,saveArtwork(artwork));
 await expectStatus('create gallery settings',200,saveGallery(settings));
 await expectStatus('update gallery settings',200,saveGallery({...settings,theme:'herringbone-wood'}));
+await expectStatus('gallery remembers the last approved upload',200,saveGallery({...settings,lastApproval:{submission:'AbCdEfGhIjKlMnOpQrStUv',at:new Date().toISOString(),published:true}}));
+await expectStatus('approval record has a submission id',403,saveGallery({...settings,lastApproval:{submission:'../x',at:'2026',published:true}}));
+await expectStatus('approval record has no extra fields',403,saveGallery({...settings,lastApproval:{submission:'AbCdEfGhIjKlMnOpQrStUv',at:'2026',published:true,note:'x'}}));
 await expectStatus('create canvas artwork',200,saveArtwork({...artwork,frame:'canvas'}));
 await expectStatus('round canvas artwork with sale status',200,saveArtwork({...artwork,frame:'canvas',shape:'circle',widthCm:80,heightCm:80,saleStatus:'sold'}));
 await expectStatus('free-form artwork not for sale',200,saveArtwork({...artwork,frame:'none',shape:'free',saleStatus:'nfs'}));
