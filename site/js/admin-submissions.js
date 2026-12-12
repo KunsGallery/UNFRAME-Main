@@ -29,7 +29,9 @@ async function copy(text,done){
 }
 export async function adminSubmissions(exhibitionId,onBack){
  const exhibition=await getExhibition(exhibitionId);if(!exhibition)return toast('전시를 찾을 수 없습니다.');
- let list=[];try{list=await listSubmissions(exhibitionId);}catch(error){return toast(error.message||'초대 목록을 불러오지 못했습니다.');}
+ // Revisions of a public gallery are the artist's own edits, not invitations: they reach staff
+ // through the review queue once submitted, so the invite list leaves them out.
+ let list=[];try{list=(await listSubmissions(exhibitionId)).filter(item=>!item.targetGalleryId);}catch(error){return toast(error.message||'초대 목록을 불러오지 못했습니다.');}
  const reload=()=>adminSubmissions(exhibitionId,onBack);
  $('#main').innerHTML=`<section class="admin-wrap virtual-admin submissions-admin"><div class="admin-title"><div><button class="text-link" id="submissions-back">← 갤러리 목록</button><h1>작가 업로드 초대</h1><p>${e(exhibition.title)} · 진행 중 ${list.length}건</p></div></div>${demo?'<div class="notice">샘플 체험 · 실제 Firebase나 R2에는 저장되지 않습니다.</div>':''}<p class="help">작가별 링크를 만들어 보내면 작가가 직접 작품을 올리고 심사를 요청합니다. 승인한 업로드만 공개 갤러리가 됩니다. 마지막 수정 후 10일 안에 승인하지 않으면 업로드는 자동으로 삭제됩니다.</p><form id="invite-form" class="editor-section invite-form"><h2>작가 초대하기</h2><div class="invite-fields"><label class="field"><span>작가명 <small class="field-badge">필수</small></span><input name="artistName" maxlength="300" required></label><label class="field"><span>작가 이메일 <small class="field-badge">선택</small></span><input name="invitedEmail" type="email" maxlength="320" placeholder="artist@gmail.com"></label></div><p class="help">이메일을 입력하면 그 Google 계정으로만 업로드할 수 있습니다. 비워두면 링크로 처음 로그인한 계정에 연결됩니다.</p><button class="button">초대 링크 만들기</button><p id="invite-status" role="status"></p></form><section class="editor-section"><h2>초대 목록</h2><div id="invite-list">${list.length?list.map(sub=>inviteCardHTML(sub)).join(''):'<p class="virtual-empty">아직 초대한 작가가 없습니다.</p>'}</div></section></section>`;
  $('#submissions-back').onclick=onBack;
