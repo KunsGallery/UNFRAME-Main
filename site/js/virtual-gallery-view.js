@@ -1,3 +1,4 @@
+import {priceText} from './price.js';
 import {escapeHTML as e,imageURL} from './model.js';
 import {t,localized,localHref} from './i18n.js';
 import {hashFor} from './virtual-links.js';
@@ -31,7 +32,7 @@ export function openArtworkDetails(art,settings,{inTour=false}={}){
   'modal-artist':[art.artist,art.year].filter(Boolean).join(', '),
   'modal-spec-title':englishTitle?`${englishTitle} (${art.title})`:art.title,
   'modal-spec-year':art.year,'modal-spec-medium':art.medium,'modal-spec-dimensions':viewingDimensions(art),
-  'modal-spec-price':art.price||'','modal-desc':art.description
+  'modal-spec-price':priceText(art.price,{art}),'modal-desc':art.description
  };
  for(const [id,value] of Object.entries(fields))node(id).textContent=value||'';
  node('modal-spec-dimensions').previousElementSibling.textContent=t(art.kind==='object'?'art.size':'art.sizeFlat');

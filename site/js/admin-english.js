@@ -9,7 +9,7 @@ export const ENGLISH_FIELDS={
 const fieldsFor=(kind,omit=[])=>ENGLISH_FIELDS[kind].filter(field=>!omit.includes(field.name));
 export function englishFieldsHTML(kind,item,{omit=[]}={}){
  const fields=fieldsFor(kind,omit),filled=fields.some(field=>item?.[field.name]?.trim?.());
- const inputs=fields.map(({name,label,max,rows})=>`<label class="field"><span>${label} <small class="field-badge">선택</small></span>${rows?`<textarea name="${name}" rows="${rows}" maxlength="${max}">${e(item?.[name]||'')}</textarea>`:`<input name="${name}" maxlength="${max}" value="${e(item?.[name]||'')}">`}</label>`).join('');
+ const inputs=fields.map(({name,label,max,rows})=>`<label class="field"><span>${label} <small class="field-badge is-optional">선택</small></span>${rows?`<textarea name="${name}" rows="${rows}" maxlength="${max}">${e(item?.[name]||'')}</textarea>`:`<input name="${name}" maxlength="${max}" value="${e(item?.[name]||'')}">`}</label>`).join('');
  return `<details class="english-fields"${filled?' open':''}><summary>영문 (선택) · 영문 페이지(/en)에 표시됩니다. 비워두면 한국어가 보입니다.</summary>${inputs}</details>`;
 }
 export const readEnglish=(kind,form,{omit=[]}={})=>Object.fromEntries(fieldsFor(kind,omit).map(({name})=>[name,String(form.get(name)||'').trim()]));

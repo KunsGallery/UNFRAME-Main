@@ -20,3 +20,5 @@
 .frame-preview{display:flex;align-items:center;gap:14px;margin-top:10px;padding:10px 12px;background:#f3f2ee;min-height:140px}
 .frame-preview-art svg{display:block;filter:drop-shadow(2px 4px 6px rgba(0,0,0,.18))}
 .frame-preview p{margin:0;font-size:.85rem;line-height:1.5;color:#3d413b}
+/* Required fields read at a glance: solid blue. Optional ones step back in grey. */
+.field-badge:not(.is-optional):not(.publish-required){background:#004aad;color:#fff!important;border-color:#004aad}.field-badge.is-optional{color:#8a8a85!important;border-color:#d4d4cf;background:transparent}.price-hint{display:block;margin-top:6px;color:#6b6b66}

@@ -1,5 +1,6 @@
 import {objectSpots} from './object-placement.js';
 import {ROOMS,storedModel,MUSEUM_DEFAULTS} from './virtual-model.js';
+import {escapeHTML as e} from './model.js';
 export {storedModel};
 // Shared artwork-form rules for the admin editor and the artist studio.
 // Round works use one diameter and a canvas edge or paper; free-form works hang without a mount.
@@ -64,4 +65,19 @@ export function bindMuseumDefaults(form){
   if(select.value==='museum'&&previous!=='museum')for(const [key,value] of Object.entries(MUSEUM_DEFAULTS)){const field=form.elements[key];if(field&&field.value!==value){field.value=value;field.dispatchEvent(new Event('change',{bubbles:true}));}}
   previous=select.value;
  });
+}
+
+// Works of one series often share medium, size and frame: a new work can take them from a saved
+// one. Title, image, description and wall stay as they are.
+export const COPY_FIELDS=['year','medium','widthCm','heightCm','frame','canvasThickness','canvasEdge','mat','shape','saleStatus','price'];
+export const copyDetails=source=>Object.fromEntries(COPY_FIELDS.filter(key=>source?.[key]!==undefined).map(key=>[key,source[key]]));
+export function copyPickerHTML(artworks,currentId){
+ const others=artworks.filter(art=>art.id!==currentId&&art.kind!=='object');if(!others.length)return '';
+ return `<label class="field copy-picker"><span>기존 작품에서 불러오기 <small class="field-badge is-optional">선택</small></span><select data-copy-from><option value="">재료 · 크기 · 액자 · 가격을 가져올 작품</option>${others.map(art=>`<option value="${e(art.id)}">${e(art.title||'제목 없음')} · ${e(art.medium||'재료 미입력')} · ${e(art.heightCm)} × ${e(art.widthCm)} cm</option>`).join('')}</select><small class="help">제작연도, 재료, 크기, 형태·액자, 판매 상태, 가격을 채웁니다. 작품명, 이미지, 설명, 벽면은 그대로 둡니다.</small></label>`;
+}
+// Keeps what was typed in the fields that are not copied, then takes the rest from `source`.
+export function withCopiedDetails(art,form,source){
+ const typed={...art,image:{...art.image,alt:form.elements.imageAlt?.value??art.image?.alt}};
+ for(const key of ['title','titleEn','artist','description','wall'])if(form.elements[key])typed[key]=form.elements[key].value;
+ return {...typed,...copyDetails(source)};
 }

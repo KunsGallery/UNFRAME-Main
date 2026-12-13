@@ -1,3 +1,4 @@
+import {priceText} from './price.js';
 import {environmentOptions,lightingPreset,surfaceTexture,materialTexture,buildOutdoor,canvasSideMaterials} from './virtual-environment.js';
 import {layoutArtworks,WALL_GAP,artworkMount,roomOf,saleBadge,GALLERY_DOCS} from './virtual-model.js';
 import {artworkFraming,createTour} from './virtual-tour.js';
@@ -228,7 +229,7 @@ let emptyArtwork,onDocument;
 
         ctx.fillStyle = '#0284c7';
         ctx.font = 'bold 18px "Noto Sans KR", sans-serif';
-        ctx.fillText(t('caption.price',{price:art.price || t('caption.priceOnRequest')}), 36, 280);
+        ctx.fillText(t('caption.price',{price:art.price?priceText(art.price):t('caption.priceOnRequest')}), 36, 280);
 
         ctx.fillStyle = '#94a3b8';
         ctx.font = '600 13px "Noto Sans KR", sans-serif';
@@ -1522,7 +1523,7 @@ TextureGenerator.createPlaqueTexture=function(art){
  const context=canvas.getContext('2d');context.fillStyle='#ffffff';context.fillRect(0,0,1024,512);context.fillStyle='#19211e';
  context.font='600 64px Noto Sans KR';context.fillText(art.title,48,96,928);
  context.font='42px Noto Sans KR';
- const lines=[art.artist,[art.year,art.medium].filter(Boolean).join(' · '),art.dimensions,...(gallerySettings.showPrices&&art.price?[art.price]:[])].filter(Boolean);
+ const lines=[art.artist,[art.year,art.medium].filter(Boolean).join(' · '),art.dimensions,...(gallerySettings.showPrices&&art.price?[priceText(art.price)]:[])].filter(Boolean);
  lines.slice(0,4).forEach((line,index)=>context.fillText(line,48,190+index*80,928));
  const badge=saleBadge(art.saleStatus);
  if(badge){context.fillStyle=badge.color;if(badge.dot){context.beginPath();context.arc(964,72,26,0,Math.PI*2);context.fill();}context.font='500 34px Noto Sans KR';context.textAlign='right';context.fillText(badge.label,badge.dot?920:976,84);context.textAlign='left';}

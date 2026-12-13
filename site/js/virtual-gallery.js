@@ -1,3 +1,4 @@
+import {refreshRate} from './price.js';
 import {openShareCard} from './share-card.js';
 import {openReelStudio} from './virtual-reel.js';
 import {demo,listExhibitions,getExhibition,resolveImage,session,isStaff,uploadImage,removeImage} from './store.js';
@@ -262,3 +263,5 @@ async function show(id){
 mountLanguageSwitch();
 const match=location.pathname.match(/^(?:\/en)?\/virtual-gallery\/((?:submission\/)?[^/]+)\/?$/);
 try{if(match)await show(decodeURIComponent(match[1]));else await index();}catch(error){if($('#start-title')){document.documentElement.classList.remove('embed-preview');$('#start-title').textContent=t('vg.cannotOpen');$('#start-subtitle').textContent=error.message;$('#start-help').hidden=true;$('.start-actions').hidden=true;$('.top-right-panel').hidden=true;$('.nav-controls-container').hidden=true;}else if($('#gallery-index'))$('#gallery-index').textContent=t('vg.indexFailed');}
+// Dollar estimates under prices use the day's rate, cached for 12 hours.
+refreshRate();
