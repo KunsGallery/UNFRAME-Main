@@ -208,7 +208,8 @@ export async function purgeExpiredSubmissions(){
 // first, copies keep their UUID file names, and the submission is deleted last.
 export async function approveSubmission(id,{publish,copy=copyImages,remove=removeImage}){
  const data=await getSubmission(id,{staff:true});if(!data)throw new Error('업로드를 찾을 수 없습니다.');
- const {submission,artworks}=data;if(submission.status!=='submitted')throw new Error('심사 요청 상태에서만 승인할 수 있습니다.');
+ // Staff may approve before the artist asks for review: what is saved so far goes into the gallery.
+ const {submission,artworks}=data;if(!['submitted','draft','rejected','invited'].includes(submission.status))throw new Error('승인할 수 없는 업로드입니다.');
  if(!artworks.length)throw new Error('승인할 작품이 없습니다.');
  let galleryId=submission.targetGalleryId||submission.approvedGalleryId;
  if(!galleryId){galleryId=`artist-${crypto.randomUUID()}`;await staffUpdate(id,{approvedGalleryId:galleryId});}
@@ -226,7 +227,7 @@ export async function approveSubmission(id,{publish,copy=copyImages,remove=remov
   return moved;
  });
  if(pairs.length)await copy(pairs);
- const settings={...base,...submission.settings,artistEmail:submission.ownerEmail};
+ const settings={...base,...submission.settings,...(submission.ownerEmail?{artistEmail:submission.ownerEmail}:{})};
  if(submission.settings.previewImage?.path){const from=submission.settings.previewImage.path,to=from.replace(`virtualSubmissions/${id}/`,`virtualGalleries/${galleryId}/`);await copy([{from,to,label:{artist:submission.artistName,exhibition:submission.exhibitionTitle,title:'gallery entrance'}}]);settings.previewImage={path:to};}
  const published=publish||!!existing?.settings.published;
  if(published){layoutArtworks(works,settings.roomSize);placeObjects(works,settings.roomSize);}

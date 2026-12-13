@@ -366,3 +366,14 @@ test('revisions leave English fields out of the draft and approval keeps them',a
  assert.equal(w9.descriptionEn,undefined);assert.equal(after.settings.titleEn,'Room');
  delete globalThis.localStorage;
 });
+test('staff approve a draft before the artist asks for review',async()=>{
+ memoryStorage();
+ const invite=await createInvite(exhibition,{artistName:'김하늘',invitedEmail:''});
+ await artistLogin();await claimInvite(invite.id);
+ await saveSubmissionArtwork(invite.id,{...work('a1'),image:{url:'',path:`virtualSubmissions/${invite.id}/a1/12345678-1234-1234-1234-123456789012.webp`,alt:''}});
+ assert.equal((await getSubmission(invite.id,{staff:true})).submission.status,'draft');
+ const galleryId=await approveSubmission(invite.id,{publish:false,copy:async()=>{}});
+ const gallery=await getVirtualGallery(galleryId,{admin:true});
+ assert.equal(gallery.artworks.length,1);assert.equal(gallery.settings.artistEmail,DEMO_ARTIST_EMAIL);assert.equal(await getSubmission(invite.id),null);
+ delete globalThis.localStorage;
+});

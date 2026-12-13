@@ -1,3 +1,4 @@
+import {prepareImage} from './image-prep.js';
 import {encodeGallery,decodeGallery} from './gallery-codec.js';
 import {CONFIG} from '../config.js';
 import {DEMO_EXHIBITIONS} from './demo.js';
@@ -24,7 +25,9 @@ export async function saveExhibition(item) { validateExhibition(item); const dat
 export async function deleteExhibition(id) { if(demo){localStorage.setItem(key,JSON.stringify(localRead().filter(x=>x.id!==id)));return;} const f=await firebase(); await f.db.deleteDoc(f.db.doc(f.d,'exhibitions',id)); }
 export async function uploadImage(file,id,onProgress=()=>{},collection='exhibitions',artId='',label={}) {
  if(!['image/jpeg','image/png','image/webp'].includes(file.type)) throw new Error('JPG, PNG, WebP 이미지만 업로드할 수 있습니다.');
- if(file.size > 10*1024*1024) throw new Error('이미지는 10MB 이하로 올려주세요.');
+ // Large photos and scans are shrunk in the browser to fit the 10MB limit (see image-prep.js).
+ if(globalThis.document)file=await prepareImage(file);
+ if(file.size > 10*1024*1024) throw new Error('이미지를 10MB 이하로 줄이지 못했습니다. 이미지 크기를 줄여서 다시 올려주세요.');
  if(demo){if(file.size>2*1024*1024)throw new Error('샘플 모드에서는 2MB 이하 이미지를 사용해주세요.'); const url=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});return {url,path:'',alt:file.name};}
  if(!['exhibitions','homeHighlights','virtualGalleries','virtualSubmissions','products'].includes(collection))throw new Error('잘못된 이미지 분류입니다.');
  const nested=collection==='virtualGalleries'||collection==='virtualSubmissions';
