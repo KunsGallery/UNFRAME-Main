@@ -4,8 +4,9 @@ import {wonAmount,storedPrice,usdEstimate,priceText,refreshRate,krwPerUsd,shippi
 import {priceValue,priceHint} from '../js/price-field.js';
 import {copyDetails,COPY_FIELDS} from '../js/artwork-form.js';
 test('a won amount is read however it is typed; words stay words',()=>{
- for(const text of ['200000','200,000','200,000원','200,000 원','₩200,000'])assert.equal(wonAmount(text),200000,text);
- for(const text of ['가격 문의','','1,20,000','200,000 USD'])assert.equal(wonAmount(text),null,text);
+ for(const text of ['200000','200,000','200,000원','200,000 원','₩200,000','2,00000','20,0000'])assert.equal(wonAmount(text),200000,text);
+ assert.equal(wonAmount('5,50000'),550000,'a comma left behind while typing');
+ for(const text of ['가격 문의','','200,000 USD',','])assert.equal(wonAmount(text),null,text);
  assert.equal(storedPrice('200,000원'),'200000');assert.equal(storedPrice(' 가격 문의 '),'가격 문의');
  assert.equal(priceValue('200000'),'200,000원');assert.equal(priceValue('가격 문의'),'가격 문의');
 });

@@ -17,9 +17,11 @@ export function bindPriceField(input){
  form?.addEventListener('input',event=>{if(['widthCm','heightCm','kind'].includes(event.target.name))show();});form?.addEventListener('change',event=>{if(event.target.name==='kind')show();});
  input.addEventListener('input',()=>{
   // Regroup digits as they are typed, keeping the caret's place from the end.
-  const won=wonAmount(input.value);if(won!==null&&!/원$/.test(input.value.trim())){const fromEnd=input.value.length-input.selectionEnd;input.value=groupDigits(won);const at=Math.max(0,input.value.length-fromEnd);input.setSelectionRange(at,at);}
+  const won=wonAmount(input.value);if(won!==null&&!/원/.test(input.value)){const fromEnd=input.value.length-input.selectionEnd;input.value=groupDigits(won);const at=Math.max(0,input.value.length-fromEnd);input.setSelectionRange(at,at);}
   show();
  });
+ // While editing, the field holds just the digits and commas; "원" comes back on leaving it.
+ input.addEventListener('focus',()=>{const won=wonAmount(input.value);if(won!==null)input.value=groupDigits(won);});
  input.addEventListener('blur',()=>{input.value=priceValue(input.value);show();});
  show();refreshRate().then(show);
 }

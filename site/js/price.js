@@ -15,8 +15,9 @@ export function shippingEstimate(art={}){
 const RATE_KEY='unframe-usd-rate',RATE_TTL=12*3600*1000,RATE_URL='https://open.er-api.com/v6/latest/USD';
 // The number of won in a price, or null when it is not a plain amount.
 export function wonAmount(text){
- const plain=String(text??'').replace(/\s/g,'').replace(/(\uC6D0|krw|₩)/gi,'');
- return /^\d{1,3}(,\d{3})*$|^\d+$/.test(plain)&&plain?Number(plain.replaceAll(',','')):null;
+ // Commas anywhere count as separators: typing into "5,000" gives "5,0000" before it is regrouped.
+ const plain=String(text??'').replace(/[\s,]/g,'').replace(/(\uC6D0|krw|₩)/gi,'');
+ return /^\d+$/.test(plain)?Number(plain):null;
 }
 export const groupDigits=number=>Math.round(number).toLocaleString('en-US');
 // The stored form: digits only for an amount, the text as typed otherwise.
