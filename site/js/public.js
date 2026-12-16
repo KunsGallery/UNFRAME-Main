@@ -1,3 +1,5 @@
+import {restoreDetailAnchor,detailReads} from './detail-anchor.js';
+import {needsVenueMaps,visitMaps} from './visit.js';
 import {openShareCard,exhibitionCard} from './share-card.js';
 import {loadViewingRoom} from './exhibition-viewing-room.js';
 import {listVirtualGalleries,getVirtualGallery} from './virtual-store.js';
@@ -27,13 +29,16 @@ async function detail(id) {
  const [hydrated]=await hydrateImages([raw]),item=localizedExhibition(hydrated);document.title=`${item.title} — UNFRAME`;
  document.querySelector('meta[name="description"]').content=item.summary;
  try{item.virtualGalleries=await listVirtualGalleries(item.id);}catch{item.virtualGalleries=[];item.virtualGalleryError=true;}
+ const reads=detailReads(getVirtualGallery,resolveImage);
  // Each artist card shows its first work and the number of works; a failed lookup leaves a plain card.
- await Promise.allSettled(item.virtualGalleries.map(async space=>{const data=await getVirtualGallery(space.id);if(!data)return;space.count=data.artworks.length;const first=data.artworks[0];if(first)space.cover=await resolveImage(first.image);}));
+ await Promise.allSettled(item.virtualGalleries.map(async space=>{const data=await reads.gallery(space.id);if(!data)return;space.count=data.artworks.length;const first=data.artworks[0];if(first)space.cover=await reads.image(first.image);}));
  $('#main').innerHTML=exhibitionView(item);
  $('#share').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);toast(t('detail.linkCopied'));}catch{toast(t('detail.copyManually'));}};
  const cardButton=document.createElement('button');cardButton.type='button';cardButton.textContent=t('detail.makeCard');cardButton.onclick=()=>openShareCard(exhibitionCard(item));$('#share').after(cardButton);
  bindExhibitionImages($('#main'),item,$('#lightbox'));
- loadViewingRoom($('#main'),item);
+ if(needsVenueMaps(raw))$('#main .ex-visit-links')?.insertAdjacentHTML('beforeend',visitMaps());
+ const railReady=loadViewingRoom($('#main'),item,reads);
+ restoreDetailAnchor($('#main'),railReady);
 
 }
 chrome(demo);

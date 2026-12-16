@@ -30,7 +30,22 @@ for(const enabled of [true,false]){
  await expectStatus(`update viewing room ${enabled}`,200,request(`exhibitions/${flagId}`,{method:'PATCH',data:{...data,viewingRoomEnabled:!enabled}}));
  await expectStatus(`remove optional viewing room flag ${enabled}`,200,request(`exhibitions/${flagId}`,{method:'PATCH',data:fixture(flagId)}));
 }
+const media={magazineUrl:'https://magazine.unframe.kr/exhibition/christmas-2026',ostUrl:'https://up.unframe.kr/exhibitions/All%20I%20Want%20For%20Christmas%20Is%20Art'};
+const mediaId='rules-media';
+const mediaFixture={...fixture(mediaId,30),...media,viewingRoomEnabled:true,titleEn:'Example',summaryEn:'',descriptionEn:'',hoursEn:'',locationEn:''};
+await expectStatus('new exhibition with public media links',200,request('exhibitions/'+mediaId,{method:'PATCH',data:mediaFixture}));
+await expectStatus('optional media with encoded Unicode and playlist',200,write({...legal,magazineUrl:'https://magazine.unframe.kr/exhibition/%EA%B0%90-2026',ostUrl:'https://up.unframe.kr/playlist/ID_1-ab'}));
+await expectStatus('empty override',200,write({...legal,magazineUrl:'',ostUrl:''}));
+for(const auth of [null,token({email:'inactive@example.com'})])await expectStatus('only approved staff may edit media',403,request('exhibitions/'+mediaId,{method:'PATCH',data:{...mediaFixture,ostUrl:''},auth}));
+await expectStatus('optional media not required',200,write(legal));
 const denied=[
+ ['media write requires string',{...legal,magazineUrl:true}],
+ ['null media field',{...legal,ostUrl:null}],
+ ['other destination',{...legal,magazineUrl:'https://magazine.unframe.kr.example.org/exhibition/x'}],
+ ['nonpublic route',{...legal,ostUrl:'https://up.unframe.kr/admin'}],
+ ['oversized OST',{...legal,ostUrl:'https://up.unframe.kr/playlist/'+'x'.repeat(2000)}],
+ ['OST slash',{...legal,ostUrl:'https://up.unframe.kr/exhibitions/abc%2Fdef'}],
+ ['OST dot segment',{...legal,ostUrl:'https://up.unframe.kr/exhibitions/..'}],
  ['unknown document field',{...legal,privateEmail:'secret@example.com'}],
  ['missing required field',Object.fromEntries(Object.entries(legal).filter(([key])=>key!=='title'))],
  ['invalid field type',{...legal,title:1}],

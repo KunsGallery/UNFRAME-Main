@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UNFRAME | Beyond the Frame</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;500&display=swap" rel="stylesheet"><meta name="description" content="감각이 머무는 곳, UNFRAME. 전시와 작가, 공간을 잇는 열린 실천의 장소." data-i18n-attr="content:index.a24"><script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="/assets/home.css"><link rel="stylesheet" href="/assets/site-shell.css"><link rel="stylesheet" href="/assets/home-slider.css"><link rel="stylesheet" href="/assets/home-projects.css"><link rel="stylesheet" href="/assets/home-news.css"><link rel="stylesheet" href="/assets/home-reference.css"><script type="module" src="/js/home.js"></script><script src="https://cdn.lightwidget.com/widgets/lightwidget.js" defer></script><script>try{if(location.pathname==="/"&&localStorage.getItem("unframe-lang")==="en")location.replace("/en/"+location.search+location.hash)}catch(e){}</script><link rel="stylesheet" href="/assets/lang-switch.css"></head><body class="home-page"><!-- THESIS: Adopt the supplied gallery reference for the black announcement, expandable menu, full-bleed exhibition hero, Viewing Rooms and Journal. OWN-WORLD: UNFRAME content, typography and existing projects. STORY: Discover the current exhibition, enter its public online spaces, and continue into project stories. FIRST VIEWPORT: Current exhibition photograph, title, artist, venue, dates and actual destinations. FORM: Reference-led gallery experience with existing staff-managed data. FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md. --><a class="skip" href="#main" data-i18n="index.t1">본문으로 이동</a>
+<!doctype html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UNFRAME | Beyond the Frame</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;500&display=swap" rel="stylesheet"><meta name="description" content="감각이 머무는 곳, UNFRAME. 전시와 작가, 공간을 잇는 열린 실천의 장소." data-i18n-attr="content:index.a24"><script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="/assets/home.css"><link rel="stylesheet" href="/assets/site-shell.css"><link rel="stylesheet" href="/assets/home-slider.css"><link rel="stylesheet" href="/assets/home-projects.css"><link rel="stylesheet" href="/assets/home-news.css"><link rel="stylesheet" href="/assets/home-reference.css"><link rel="stylesheet" href="/assets/visit.css"><script type="module" src="/js/home.js"></script><script src="https://cdn.lightwidget.com/widgets/lightwidget.js" defer></script><script>try{if(location.pathname==="/"&&localStorage.getItem("unframe-lang")==="en")location.replace("/en/"+location.search+location.hash)}catch(e){}</script><link rel="stylesheet" href="/assets/lang-switch.css"></head><body class="home-page"><!-- THESIS: Adopt the supplied gallery reference for the black announcement, expandable menu, full-bleed exhibition hero, Viewing Rooms and Journal. OWN-WORLD: UNFRAME content, typography and existing projects. STORY: Discover the current exhibition, enter its public online spaces, and continue into project stories. FIRST VIEWPORT: Current exhibition photograph, title, artist, venue, dates and actual destinations. FORM: Reference-led gallery experience with existing staff-managed data. FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md. --><a class="skip" href="#main" data-i18n="index.t1">본문으로 이동</a>
 
     
     <header id="site-header"></header>
@@ -75,20 +75,22 @@
     </section>
 
     
-    <section id="contact" data-nav-color="dark" class="text-center" style="background-color: white;">
+    <div class="visit-contact">
         <div class="section-container">
-            <div class="reveal">
-                <h2 style="font-size: clamp(36px, 8vw, 100px); color: #1a1a1a; line-height: 1.1;" class="font-black uppercase mb-16">Start Your<br><span style="color: var(--point-color);">Project Room</span></h2>
-                <p style="font-size: 18px; color: rgba(26,26,26,0.4); letter-spacing: 0.4em;" class="uppercase font-light mb-20">Open Project Room & Gallery</p>
-                <div class="flex flex-col md:flex-row justify-center gap-8">
-                    <button type="button" data-contact-kind="rental" class="btn-hover-effect font-extrabold tracking-widest" style="border: 1.5px solid #1a1a1a; padding: 18px 48px; font-size: 13px; color: #1a1a1a;" data-i18n="contact.rental">대관문의</button>
-                    <button type="button" data-contact-kind="collaboration" class="btn-hover-effect font-extrabold tracking-widest" style="background-color: #1a1a1a; color: white; padding: 18px 48px; font-size: 13px;" data-i18n="contact.collab">협업·제안</button>
+            <section id="visit" tabindex="-1" aria-labelledby="visit-title">
+                <h2 id="visit-title" data-i18n="nav.visit">방문 안내</h2>
+                <div id="visit-info"></div>
+            </section>
+            <section id="contact" tabindex="-1" aria-labelledby="contact-title">
+                <h2 id="contact-title">Start Your <span>Project Room</span></h2>
+                <p data-i18n="contact.hint">문의 유형을 선택하면 메일 작성 창이 열립니다.</p>
+                <div class="visit-actions">
+                    <a href="mailto:support@unframe.kr" data-contact-kind="rental" data-i18n="contact.rental">대관문의</a>
+                    <a href="mailto:support@unframe.kr" data-contact-kind="collaboration" data-i18n="contact.collab">협업·제안</a>
                 </div>
-            </div>
+                <div id="contact-channels"></div>
+            </section>
         </div>
-    </section>
-
-    </main><dialog id="home-contact-dialog" aria-labelledby="home-contact-title"><h2 id="home-contact-title"></h2><p id="home-contact-description"></p><p class="contact-connection-note" data-i18n="index.t22">온라인 문의 페이지 연결을 준비하고 있습니다. 연결 후 이곳에서 문의 페이지로 이동할 수 있습니다.</p><form method="dialog"><button class="home-contact-close" autofocus data-i18n="index.t23">닫기</button></form></dialog><div id="site-footer"></div>
-
-
+    </div>
+    </main><div id="site-footer"></div>
     </body></html>

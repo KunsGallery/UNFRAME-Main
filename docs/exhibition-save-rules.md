@@ -23,3 +23,9 @@ R2 서버는 기존 객체 목록과 새 문자열 목록 모두에서 실제 �
 배포 순서는 이전 형식도 지원하는 R2 Worker, Firestore 규칙, Netlify 사이트 순서다. 수정 전 배포 규칙은 `references/firebase-firestore-before-exhibition-save-fix.rules`에 보존했다.
 
 Firestore 운영 규칙 배포 성공 후 새 규칙을 다시 조회해 확인했다. R2 Worker 버전은 `22284128-90de-4ac7-977c-7a4b800ffd46`이며 `/health` 응답도 정상이다.
+
+## 전시별 U# 기록·UP OST 링크
+
+1. GitHub main → Netlify 사이트 배포만으로 홈·상세에 연결을 표시한다. 2026 연말 단체전(`7a93615e-98e5-4194-87ca-7ee5dab6126d`)에만 기존 전시 기록과 OST를 기본으로 보여주며, 운영 문서는 변경하지 않는다.
+2. 관리자에서 새 링크를 저장하기 전, 실운영 규칙과 `site/firestore.rules`의 차이를 검토하고 에뮬레이터 검증 후 `unframe-main`의 Firestore 규칙을 별도로 배포한다. Netlify 배포에 이 단계는 포함되지 않는다.
+3. 선택 필드 `magazineUrl`(U# 글 모음), `ostUrl`(UP 전시 또는 플레이리스트)은 미입력 시 기존 문서에 추가되지 않는다. 기본 링크를 지우고 저장하면 빈 문자열로 남아 해당 버튼만 숨긴다.

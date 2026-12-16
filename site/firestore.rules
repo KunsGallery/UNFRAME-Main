@@ -1,5 +1,6 @@
 // Prototype model: exhibitions contain public editorial content when published=true.
 // staff/{uid}: email + active, readable only by that user, managed outside client apps.
+// Optional magazineUrl and ostUrl: canonical public exhibition/playlist URLs (or empty to hide).
 // All exhibition writes require verified Google sign-in plus a matching active staff record.
 // staffEmails/{email}: email + active, managed by trusted project administrators.
 // Image paths are scoped to the exhibition; uploads are handled by the R2 Worker.
@@ -107,10 +108,20 @@ service cloud.firestore {
    return optText(data,'titleEn',200) && optText(data,'summaryEn',600) && optText(data,'descriptionEn',30000)
     && optText(data,'locationEn',1000) && optText(data,'hoursEn',1000) && optText(data,'admissionEn',1000);
   }
+  // No arbitrary domains, credentials, extra path segments or non-public sections.
+  // The editor encodes non-ASCII text and strips query strings and fragments.
+  function validExhibitionMedia(data) {
+   return (!('magazineUrl' in data) || (data.magazineUrl is string && data.magazineUrl.size()<=2000
+     && data.magazineUrl.matches('^$|^https://magazine[.]unframe[.]kr/exhibition/([a-zA-Z0-9]|%[89A-F][0-9A-F])+(-([a-zA-Z0-9]|%[89A-F][0-9A-F])+)*$')))
+    && (!('ostUrl' in data) || (data.ostUrl is string && data.ostUrl.size()<=2000
+     && data.ostUrl.matches('^$|^https://up[.]unframe[.]kr/(exhibitions/([a-zA-Z0-9_.~-]|%[2-9A-F][0-9A-F])+|playlist/[a-zA-Z0-9_-]+)$')
+     && !data.ostUrl.matches('^.*/[.]{1,2}$|^.*%(2F|5C|7F).*$')));
+  }
   function valid(data,id) {
    return id.size()<=100 && id.matches('^[A-Za-z0-9_-]+$')
     && data.keys().hasAll(['title','slug','startDate','endDate','location','artists','summary','description','hours','admission','address','mapUrl','bookingUrl','cover','gallery','published','order','updatedAt','imagePaths'])
-    && data.keys().hasOnly(['title','slug','startDate','endDate','location','artists','summary','description','hours','admission','address','mapUrl','bookingUrl','cover','gallery','published','order','updatedAt','imagePaths','viewingRoomEnabled','titleEn','summaryEn','descriptionEn','locationEn','hoursEn','admissionEn'])
+    && data.keys().hasOnly(['title','slug','startDate','endDate','location','artists','summary','description','hours','admission','address','mapUrl','bookingUrl','cover','gallery','published','order','updatedAt','imagePaths','viewingRoomEnabled','magazineUrl','ostUrl','titleEn','summaryEn','descriptionEn','locationEn','hoursEn','admissionEn'])
+    && (!data.keys().hasAny(['magazineUrl','ostUrl']) || validExhibitionMedia(data))
     && (!data.keys().hasAny(['titleEn','summaryEn','descriptionEn','locationEn','hoursEn','admissionEn']) || validExhibitionEnglish(data))
     && data.title is string && data.title.size()>0 && data.title.size()<=200
     && data.slug is string && data.slug.matches('^[a-z0-9]+(-[a-z0-9]+)*$') && data.slug.size()<=200

@@ -30,13 +30,14 @@ export function mountViewingRoom(root,works,item){
  render();
 }
 
-export async function loadViewingRoom(root,item){
+export async function loadViewingRoom(root,item,reads={}){
  if(item.viewingRoomEnabled!==true)return;
  try{
   const {listVirtualGalleries,getVirtualGallery}=await import('./virtual-store.js');
   const {resolveImage}=await import('./store.js');
+  const gallery=reads.gallery||getVirtualGallery, image=reads.image||resolveImage;
   const galleries=item.virtualGalleries||await listVirtualGalleries(item.id);
-  const results=await Promise.allSettled(galleries.map(async space=>{const data=await getVirtualGallery(space.id);if(!data)return [];return Promise.all(data.artworks.map(async art=>({...localizedArtwork(art),galleryId:space.id,image:await resolveImage(art.image)})));}));
+  const results=await Promise.allSettled(galleries.map(async space=>{const data=await gallery(space.id);if(!data)return [];return Promise.all(data.artworks.map(async art=>({...localizedArtwork(art),galleryId:space.id,image:await image(art.image)})));}));
   // Artists take turns in a random order so the first artist's room never fills the start of the slider.
   const works=mixByArtist(results.filter(result=>result.status==='fulfilled').flatMap(result=>result.value));
   if(!works.length&&results.some(result=>result.status==='rejected'))throw new Error('artworks unavailable');

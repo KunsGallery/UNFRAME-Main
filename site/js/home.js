@@ -1,3 +1,4 @@
+import {exhibitionMedia} from './exhibition-media.js';
 import './home-projects.js';
 import './home-contact.js';
 import {renderViewingRooms,loadHomeRooms} from './home-viewing-rooms.js';
@@ -29,7 +30,7 @@ addEventListener('pageshow',event=>{if(event.persisted&&exhibitionsReady)renderC
 const cover=image=>demo?image:publicHomeCover(image,CONFIG.mediaBaseUrl);
 async function updateHero(){
  if(!exhibitionsReady||!highlightsReady)return;
- const exhibitionSlide=(item,kind,badge='')=>({key:`exhibition-${item.id}`,kind,badge,title:localized(item,'title'),artists:item.artists,location:localized(item,'location'),summary:localized(item,'summary'),date:dateRange(item),cover:item.cover,url:localHref(`/exhibition/${encodeURIComponent(item.id)}`),action:t('home.viewExhibition'),secondaryUrl:galleryLinks[item.id]}),highlightSlide=(item,kind)=>({key:`highlight-${item.id}`,kind,title:localized(item,'title'),summary:localized(item,'summary'),date:item.startDate?dateRange(item):'',cover:item.cover,url:localHref(item.url),action:item.kind==='news'?t('home.viewNews'):t('home.viewEvent')});
+ const exhibitionSlide=(item,kind,badge='')=>({key:`exhibition-${item.id}`,kind,badge,title:localized(item,'title'),artists:item.artists,location:localized(item,'location'),summary:localized(item,'summary'),date:dateRange(item),cover:item.cover,url:localHref(`/exhibition/${encodeURIComponent(item.id)}`),action:t('home.viewExhibition'),secondaryUrl:galleryLinks[item.id],media:exhibitionMedia(item)}),highlightSlide=(item,kind)=>({key:`highlight-${item.id}`,kind,title:localized(item,'title'),summary:localized(item,'summary'),date:item.startDate?dateRange(item):'',cover:item.cover,url:localHref(item.url),action:item.kind==='news'?t('home.viewNews'):t('home.viewEvent')});
  // A recruiting open call leads the banner.
  let entries=[...activeOpenCalls(highlights).map(item=>({...highlightSlide(item,`${t('openCall.kicker')} · ${openCallLabel(openCallDays(item))}`),action:t('openCall.apply')})),...heroExhibitions(exhibitions).map(item=>exhibitionSlide(item,exhibitionState(item)==='upcoming'?t('home.upcomingExhibition'):t('home.currentExhibition'))),...selectedHighlights(highlights).filter(item=>item.kind!=='virtual').map(item=>highlightSlide(item,`${item.project?item.project+' · ':''}${item.startDate>todaySeoul()?t('home.upcomingEvent'):item.kind==='news'?t('home.projectNews'):t('home.projectEvent')}`))];
  // Nothing on or coming: the latest exhibitions and project records fill the banner instead of an empty slide.

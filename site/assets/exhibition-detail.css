@@ -15,3 +15,9 @@
 .ex-artist-body{padding:18px 20px 20px;display:flex;flex-direction:column;gap:8px;flex:1}.ex-artist-body h3{margin:0;font-size:20px;overflow-wrap:anywhere}.ex-artist-body p{margin:0;font-size:14px;line-height:1.65;color:#4d5851;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ex-artist-meta{margin-top:auto;padding-top:10px;display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#5a625f}.ex-artist-meta .ex-online-action{color:#004aad;font-weight:500}
 @media(max-width:600px){.ex-online-whole{display:block}.ex-online-whole .ex-online-action{display:block;margin-top:14px}}
+
+/* Keep exhibition records and music next to the existing online gallery. */
+.ex-section-nav:has(.ex-media-link){align-items:center;gap:4px 20px}
+.ex-section-nav:has(.ex-media-link) a{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0;font-size:13px;box-sizing:border-box;white-space:nowrap}
+.ex-section-nav .ex-media-link{color:var(--ex-blue);border-color:var(--ex-blue)}
+.ex-section-nav a:focus-visible{outline:2px solid var(--ex-blue);outline-offset:3px}
