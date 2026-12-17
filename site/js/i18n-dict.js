@@ -32,7 +32,6 @@ export const DICT={
  'visit.copied':{ko:'주소를 복사했어요.',en:'Address copied.'},
  'visit.manual':{ko:'위 주소를 선택해 복사해 주세요.',en:'Select the address above to copy it.'},
  'visit.query':{ko:'언프레임 인사동4길 17',en:'UNFRAME 17 Insadong 4-gil'},
- 'visit.street':{ko:'인사동4길 17',en:'17 Insadong 4-gil'},
  'nav.demo':{ko:'샘플 미리보기 · 전시 정보는 실제 전시가 아닙니다.',en:'Sample preview · These are not real exhibitions.'},
  'nav.demoHome':{ko:'샘플 미리보기 · 실제 전시 정보가 아닙니다.',en:'Sample preview · Not real exhibition information.'},
  'nav.tryAdmin':{ko:'관리자 체험하기 ↗',en:'Try the admin ↗'},

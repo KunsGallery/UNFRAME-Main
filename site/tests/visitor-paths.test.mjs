@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {inquiryURL,visitMaps,needsVenueMaps} from '../js/visit.js';
 import {footerHTML} from '../js/footer.js';
+import {exhibitionView} from '../js/exhibition-view.js';
+import {DEMO_EXHIBITIONS} from '../js/demo.js';
 import {restoreDetailAnchor,detailReads} from '../js/detail-anchor.js';
 import {redirectLines,translateHTML} from '../scripts/i18n-html.mjs';
 
@@ -25,19 +27,59 @@ test('rental and collaboration open distinct user-composed drafts in either lang
   assert.equal(inquiryURL('unknown'),'mailto:support@unframe.kr');
 });
 
-test('both map providers open the official venue query, never override custom events',()=>{
-  const item={location:'언프레임 - (UNFRAME)',address:'서울 종로구 인사동4길 17, 건국관 1층 108호'};
+const kakao='https://map.kakao.com/place/1854787193';
+const naver='https://naver.me/Gwfiryrr';
+const hrefs=html=>Array.from(html.matchAll(/href="([^"]+)"/g),match=>match[1]);
+const unframe={...DEMO_EXHIBITIONS[0],location:'언프레임 - (UNFRAME)',address:'서울 종로구 인사동4길 17, 건국관 1층 108호'};
+
+test('both locales and the shared footer link to the two exact venue places',()=>{
+ for(const l of ['ko','en']){
+  assert.deepEqual(hrefs(visitMaps(l)),[kakao,naver]);
+  assert.match(visitMaps(l),l==='ko'?/카카오맵.*네이버 지도/:/Kakao Map.*Naver Map/);
+  assert.deepEqual(hrefs(footerHTML(l)).filter(url=>url===kakao||url===naver),[kakao,naver]);
+ }
+});
+
+test('only the UNFRAME venue uses defaults and upgrades known saved maps',()=>{
+  const item=unframe;
   assert.equal(needsVenueMaps(item),true);
+  assert.equal(needsVenueMaps({...item,address:''}),true);
+  assert.equal(needsVenueMaps({...item,address:'Room 108, 1F, 17 Insadong 4-gil'}),true);
+  for(const mapUrl of [kakao,naver,'https://kko.to/ox6fb76Bsd','https://place.map.kakao.com/1854787193',
+   'https://map.naver.com/p/entry/place/2022906803','https://map.naver.com/p/search/'+encodeURIComponent('언프레임 인사동4길 17'),
+   'https://map.kakao.com/link/search/'+encodeURIComponent('언프레임 인사동4길 17')]){
+   assert.equal(needsVenueMaps({...item,mapUrl}),true,mapUrl);
+  }
   assert.equal(needsVenueMaps({...item,mapUrl:'https://example.org/other'}),false);
+  assert.equal(needsVenueMaps({...item,mapUrl:'https://map.kakao.com/place/1854787194'}),false);
   assert.equal(needsVenueMaps({...item,location:'Other venue'}),false);
   assert.equal(needsVenueMaps({...item,address:'인사동4길 172, 108호'}),false);
+  assert.equal(needsVenueMaps({...item,address:'인사동4길 17-2, 108호'}),false);
   assert.equal(needsVenueMaps({...item,address:'인사동4길 17, 109호'}),false);
+  assert.equal(needsVenueMaps({...item,location:"Kün's Gallery",address:'삼일대로 439, 1층'}),false);
+  assert.equal(needsVenueMaps({...item,location:'UNFRAME 특별 전시관'}),false);
   assert.equal(needsVenueMaps({}),false);
-  for(const l of ['ko','en']){
-    const links=Array.from(visitMaps(l).matchAll(/href="([^"]+)"/g),m=>new URL(m[1]));
-    assert.deepEqual(links.map(url=>url.host),['map.naver.com','map.kakao.com']);
-    for(const link of links)assert.equal(decodeURIComponent(link.pathname.split('/').pop()),'언프레임 인사동4길 17');
+});
+
+test('exhibition detail and editor preview preserve other venues and existing Google or custom maps',()=>{
+ const before=globalThis.location;
+ const google='https://maps.google.com/?q=Insadong';
+ const outside='https://map.kakao.com/place/1854787194';
+ const block=(item,preview)=>exhibitionView(item,{preview}).split('<aside class="ex-visit"')[1].split('</aside>')[0];
+ try{
+  for(const pathname of ['/exhibition/show','/en/exhibition/show']){
+   globalThis.location={pathname};
+   for(const preview of [false,true]){
+    const ours={...unframe,locationEn:'Exhibition Space in Seoul',address:'',mapUrl:'https://kko.to/ox6fb76Bsd'};
+    assert.deepEqual(hrefs(block(ours,preview)),[kakao,naver]);
+    assert.match(block(ours,preview),pathname.startsWith('/en')?/Room 108/:/108호/);
+    assert.deepEqual(hrefs(block({...unframe,mapUrl:google},preview)),[google]);
+    assert.deepEqual(hrefs(block({...unframe,location:"Kün's Gallery",address:'삼일대로 439',mapUrl:outside},preview)),[outside]);
+    assert.deepEqual(hrefs(block({...unframe,address:'인사동4길 17, 109호',mapUrl:outside},preview)),[outside]);
+    assert.deepEqual(hrefs(block({...unframe,address:'Offsite address'},preview)),[]);
+   }
   }
+ }finally{if(before===undefined)delete globalThis.location;else globalThis.location=before;}
 });
 
 test('English and Korean visit and inquiry anchors stay separate; legacy routes are preserved',async()=>{

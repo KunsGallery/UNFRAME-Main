@@ -1,5 +1,4 @@
 import {restoreDetailAnchor,detailReads} from './detail-anchor.js';
-import {needsVenueMaps,visitMaps} from './visit.js';
 import {openShareCard,exhibitionCard} from './share-card.js';
 import {loadViewingRoom} from './exhibition-viewing-room.js';
 import {listVirtualGalleries,getVirtualGallery} from './virtual-store.js';
@@ -26,17 +25,16 @@ async function index(items) {
 function renderResults(){const filtered=filterExhibitions(all,{state,year,query});$('#result-count').textContent=t('list.resultCount',{count:filtered.length});$('#results').innerHTML=filtered.length?filtered.slice(0,visible).map(card).join(''):`<div class="empty"><h3>${t('list.noResults')}</h3><p>${t('list.changeFilters')}</p><button id="clear-filters" class="button secondary">${t('list.showAll')}</button></div>`;$('#more').hidden=visible>=filtered.length;if($('#clear-filters'))$('#clear-filters').onclick=()=>{state='all';year='all';query='';$('#year').value='all';$('#search').value='';document.querySelectorAll('[data-state]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.state==='all')));renderResults();};}
 async function detail(id) {
  const raw=await getExhibition(id);if(!raw||!raw.published){errorView(t('detail.notFound'),t('detail.notFoundHint'));return;}
- const [hydrated]=await hydrateImages([raw]),item=localizedExhibition(hydrated);document.title=`${item.title} — UNFRAME`;
- document.querySelector('meta[name="description"]').content=item.summary;
+ const [item]=await hydrateImages([raw]),copy=localizedExhibition(item);document.title=`${copy.title} — UNFRAME`;
+ document.querySelector('meta[name="description"]').content=copy.summary;
  try{item.virtualGalleries=await listVirtualGalleries(item.id);}catch{item.virtualGalleries=[];item.virtualGalleryError=true;}
  const reads=detailReads(getVirtualGallery,resolveImage);
  // Each artist card shows its first work and the number of works; a failed lookup leaves a plain card.
  await Promise.allSettled(item.virtualGalleries.map(async space=>{const data=await reads.gallery(space.id);if(!data)return;space.count=data.artworks.length;const first=data.artworks[0];if(first)space.cover=await reads.image(first.image);}));
  $('#main').innerHTML=exhibitionView(item);
  $('#share').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);toast(t('detail.linkCopied'));}catch{toast(t('detail.copyManually'));}};
- const cardButton=document.createElement('button');cardButton.type='button';cardButton.textContent=t('detail.makeCard');cardButton.onclick=()=>openShareCard(exhibitionCard(item));$('#share').after(cardButton);
+ const cardButton=document.createElement('button');cardButton.type='button';cardButton.textContent=t('detail.makeCard');cardButton.onclick=()=>openShareCard(exhibitionCard(copy));$('#share').after(cardButton);
  bindExhibitionImages($('#main'),item,$('#lightbox'));
- if(needsVenueMaps(raw))$('#main .ex-visit-links')?.insertAdjacentHTML('beforeend',visitMaps());
  const railReady=loadViewingRoom($('#main'),item,reads);
  restoreDetailAnchor($('#main'),railReady);
 

@@ -1,5 +1,5 @@
 import {t} from './i18n.js';
-import {CONTACT} from './visit.js';
+import {CONTACT,visitMaps} from './visit.js';
 export const footerHTML = (l) => `<footer class="full-page-footer unframe-footer-final" data-nav-color="dark">
         <svg style="display: none;">
             <symbol id="icon-cube" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path><path d="M2 7v10M12 12v10M22 7v10"></path></symbol>
@@ -12,6 +12,7 @@ export const footerHTML = (l) => `<footer class="full-page-footer unframe-footer
                 <hr class="section-line">
                 <ul class="info-list">
                     <li>${t('footer.address',{},l)}</li>
+                    <li class="footer-map-links">${visitMaps(l)}</li>
                     <li>${t('footer.hours',{},l)}</li>
                     <li><a href="${CONTACT.tel}">T. ${CONTACT.phone}</a></li>
                     <li><a href="mailto:${CONTACT.email}">${CONTACT.email}</a></li>
