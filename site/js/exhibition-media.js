@@ -7,21 +7,28 @@ const christmas={
 };
 const fields=Object.keys(christmas);
 const messages={
- magazineUrl:'U# 전시 기록은 https://magazine.unframe.kr/exhibition/ 으로 시작하는 글 모음 주소를 입력해주세요.',
+ magazineUrl:'U# 발행 글을 선택하거나 magazine.unframe.kr의 글(/article/026) 또는 글 모음(/exhibition/…) 주소를 입력해주세요.',
  ostUrl:'UP 전시 OST는 https://up.unframe.kr/exhibitions/ 또는 https://up.unframe.kr/playlist/ 주소를 입력해주세요.'
 };
 function defaultLink(item,field){return item.id===CHRISTMAS_ID?christmas[field]:'';}
+
+// U# assigns sequential issues with at least three digits: 001, 026, …, 1000.
+// A published issue is never zero; do not silently rewrite 26 to another slug.
+export function validEdition(value){
+ return typeof value==='string'&&/^(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,18})$/.test(value);
+}
 
 // Only public one-segment routes. Preserve multilingual names, drop trackers.
 // Match the original path before URL normalization so a pasted relative path,
 // encoded slash, credentials or a different host cannot change the destination.
 export function mediaURL(field,value){
  if(typeof value!=='string'||value.length>2000)return '';
- const allowed=field==='magazineUrl'?/^https:\/\/magazine\.unframe\.kr\/(exhibition)\/([^/?#]+)\/?(?:[?#].*)?$/
+ const allowed=field==='magazineUrl'?/^https:\/\/magazine\.unframe\.kr\/(exhibition|article)\/([^/?#]+)\/?(?:[?#].*)?$/
   :field==='ostUrl'?/^https:\/\/up\.unframe\.kr\/(exhibitions|playlist)\/([^/?#]+)\/?(?:[?#].*)?$/:null;
  const match=allowed?.exec(value.trim());
  if(!match)return '';
  const [,route,raw]=match;
+ if(route==='article')return validEdition(raw)?'https://magazine.unframe.kr/article/'+raw:'';
  try{
   const key=decodeURIComponent(raw);
   if(!key.trim()||key==='.'||key==='..'||/[\/\\\x00-\x1f\x7f]/.test(key))return '';

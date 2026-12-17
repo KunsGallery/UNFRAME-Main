@@ -30,6 +30,32 @@ test('canonical official routes accept pasted Korean titles and discard tracking
  assert.doesNotThrow(()=>validateExhibition({...show,...media}));
 });
 
+test('U# article links survive manual input, preview, home and detail without changing UP',()=>{
+ const magazineUrl='https://magazine.unframe.kr/article/026';
+ const fields=readMediaFields(form({...media,magazineUrl:magazineUrl+'/?utm_source=example#top'}),show);
+ assert.deepEqual(fields,{magazineUrl});
+ const item={...show,...fields};
+ assert.doesNotThrow(()=>validateExhibition(item));
+ assert.deepEqual(exhibitionMedia(item),{...media,magazineUrl});
+ for(const html of [exhibitionView(item,{preview:true}),exhibitionView(item),currentExhibitionsView([item],[],x=>x)]){
+  assert.ok(html.includes('href="'+magazineUrl+'"'));
+  assert.ok(html.includes('href="'+media.ostUrl+'"'));
+ }
+ assert.deepEqual(readMediaFields(form({...media,magazineUrl:''}),item),{magazineUrl:''});
+});
+
+test('article links are restricted to U# issue numbers and the exact official origin',()=>{
+ const prefix='https://magazine.unframe.kr/article/';
+ for(const no of ['001','026','999','1000'])assert.equal(mediaURL('magazineUrl',prefix+no),prefix+no);
+ for(const url of ['http://magazine.unframe.kr/article/026','https://me@magazine.unframe.kr/article/026',
+  'https://magazine.unframe.kr.evil.example/article/026','https://up.unframe.kr/article/026',
+  ...['','000','26','0026','+026','draft','../026','026/more','%2F026','%30026','026%00'].map(s=>prefix+s)]){
+  assert.equal(mediaURL('magazineUrl',url),'');
+  assert.throws(()=>readMediaFields(form({...media,magazineUrl:url}),show),/U#/);
+ }
+ assert.equal(mediaURL('ostUrl',prefix+'026'),'');
+});
+
 test('invalid values fail closed on read, in the editor, and before persistence',()=>{
  for(const [field,urls] of Object.entries({
   magazineUrl:['https://magazine.unframe.kr/','https://magazine.unframe.kr/exhibition/x/a','https://magazine.unframe.kr.evil.example/exhibition/x',media.ostUrl],

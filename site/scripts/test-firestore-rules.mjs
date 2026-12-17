@@ -34,11 +34,17 @@ const media={magazineUrl:'https://magazine.unframe.kr/exhibition/christmas-2026'
 const mediaId='rules-media';
 const mediaFixture={...fixture(mediaId,30),...media,viewingRoomEnabled:true,titleEn:'Example',summaryEn:'',descriptionEn:'',hoursEn:'',locationEn:''};
 await expectStatus('new exhibition with public media links',200,request('exhibitions/'+mediaId,{method:'PATCH',data:mediaFixture}));
+const article='https://magazine.unframe.kr/article/026';
+await expectStatus('U# issue 026 with 30 photos, English, and OST',200,request('exhibitions/'+mediaId,{method:'PATCH',data:{...mediaFixture,magazineUrl:article}}));
+await expectStatus('U# issue 1000',200,write({...legal,magazineUrl:'https://magazine.unframe.kr/article/1000'}));
 await expectStatus('optional media with encoded Unicode and playlist',200,write({...legal,magazineUrl:'https://magazine.unframe.kr/exhibition/%EA%B0%90-2026',ostUrl:'https://up.unframe.kr/playlist/ID_1-ab'}));
 await expectStatus('empty override',200,write({...legal,magazineUrl:'',ostUrl:''}));
 for(const auth of [null,token({email:'inactive@example.com'})])await expectStatus('only approved staff may edit media',403,request('exhibitions/'+mediaId,{method:'PATCH',data:{...mediaFixture,ostUrl:''},auth}));
 await expectStatus('optional media not required',200,write(legal));
 const denied=[
+ ...['000','26','0026','draft','../026','026/more','026?next=x','026#x','%2F026','026%00'].map(s=>['U# invalid article '+s,{...legal,magazineUrl:'https://magazine.unframe.kr/article/'+s}]),
+ ['U# outside origin',{...legal,magazineUrl:'https://magazine.unframe.kr.example.org/article/026'}],
+ ['U# in OST field',{...legal,ostUrl:article}],
  ['media write requires string',{...legal,magazineUrl:true}],
  ['null media field',{...legal,ostUrl:null}],
  ['other destination',{...legal,magazineUrl:'https://magazine.unframe.kr.example.org/exhibition/x'}],

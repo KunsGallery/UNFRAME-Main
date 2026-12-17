@@ -20,5 +20,15 @@
 .frame-preview{display:flex;align-items:center;gap:14px;margin-top:10px;padding:10px 12px;background:#f3f2ee;min-height:140px}
 .frame-preview-art svg{display:block;filter:drop-shadow(2px 4px 6px rgba(0,0,0,.18))}
 .frame-preview p{margin:0;font-size:.85rem;line-height:1.5;color:#3d413b}
+.magazine-picker{margin:14px 0;border:1px solid #c8cfd9;overflow-wrap:anywhere}
+.magazine-picker summary{cursor:pointer;color:#004aad;background:#f5f8fc;padding:12px 14px;font-weight:600;line-height:1.5}
+.magazine-panel{padding:12px 14px}
+.magazine-panel .field{margin:0}
+.magazine-panel [role=status]{font-size:.85rem;line-height:1.5;color:#555;margin:10px 0 4px}
+.magazine-panel ul{list-style:none;padding:0;margin:0;max-height:min(36vh,290px);overflow-y:auto;overscroll-behavior:contain}
+.magazine-panel li button{width:100%;min-height:44px;text-align:left;padding:10px;border:0;border-top:1px solid #e2e6eb;background:white;color:#212934;line-height:1.5;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+.magazine-panel li button:hover,.magazine-panel li button[aria-pressed=true]{color:#004aad;background:#edf4ff}
+.magazine-picker :focus-visible{outline:2px solid #004aad;outline-offset:-2px}
+.magazine-panel [hidden]{display:none}
 /* Required fields read at a glance: solid blue. Optional ones step back in grey. */
 .field-badge:not(.is-optional):not(.publish-required){background:#004aad;color:#fff!important;border-color:#004aad}.field-badge.is-optional{color:#8a8a85!important;border-color:#d4d4cf;background:transparent}.price-hint{display:block;margin-top:6px;color:#6b6b66}
