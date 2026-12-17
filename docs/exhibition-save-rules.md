@@ -30,12 +30,12 @@ Firestore 운영 규칙 배포 성공 후 새 규칙을 다시 조회해 확인�
 2. 관리자에서 새 링크를 저장하기 전, 실운영 규칙과 `site/firestore.rules`의 차이를 검토하고 에뮬레이터 검증 후 `unframe-main`의 Firestore 규칙을 별도로 배포한다. Netlify 배포에 이 단계는 포함되지 않는다.
 3. 선택 필드 `magazineUrl`(U# 발행 글 또는 글 모음), `ostUrl`(UP 전시 또는 플레이리스트)은 미입력 시 기존 문서에 추가되지 않는다. 기본 링크를 지우고 저장하면 빈 문자열로 남아 해당 버튼만 숨긴다.
 
-## U# 발행 글 선택: 운영 적용 순서
+## U# 발행 글·UP 공개 플레이리스트 선택: 운영 적용 순서
 
-**규칙 먼저, 사이트 나중.** 기존 규칙은 `/article/026` 저장을 허용하지 않는다. 관리자에서 **전시 기록과 음악 → U# 발행 글 선택**을 열면 `/api/magazine-articles`가 U# 공개 목록의 호수와 제목만 가져온다. 검색·선택만으로는 전시가 변경되지 않는다. 주소 확인 후 **저장하기**를 누른다. 목록을 불러오지 못할 때도 주소를 직접 입력할 수 있다.
+**규칙과 사이트는 별도로 배포한다.** 관리자 **전시 기록과 음악**에서 U# 발행 글과 UP 공개 플레이리스트의 제목을 각각 검색해 연결할 수 있다. 선택하면 URL만 채워지고 **저장하기**를 눌러야 반영된다. 기존 규칙은 U# 발행 글의 `/article/026` 또는 UP 공식 공유 주소의 `/?playlist=…` 저장을 허용하지 않을 수 있다. 기존 글 모음·전시·`/playlist/…` 링크와 직접 입력도 유지한다. UP의 공식 공유 주소를 `/playlist/…`로 바꾸면 같은 플레이리스트가 열리지 않는다.
 
 1. 프로젝트 담당자가 Mac 터미널에서 아래 블록을 실행한다. [Firebase Console의 현재 배포 규칙](https://console.firebase.google.com/project/unframe-main/firestore/databases/-default-/security/rules) 전체를 **안내가 뜬 뒤** 복사한다. 수정 중인 초안이 아닌 `unframe-main / (default)`의 최신 배포본이어야 한다. 규칙 전체를 덮어쓰므로 작업 중 다른 배포를 중단한다.
-2. 이전 U#/UP 변경이 적용된 버전과 그 직전 버전 모두 비교한다. 둘 다 다르면 중단한 뒤 운영 변경분을 병합·검증한다. 보여주는 차이가 의도한 전시 링크 변경뿐인지 확인한 후에만 승인한다. 이 명령은 사이트와 다른 Firebase 서비스는 배포하지 않는다.
+2. 검증된 최신 배포 커밋의 40자리 해시를 입력한다. 운영 규칙은 미디어 링크 도입 전, 경로형 미디어 링크 도입, U# 글 허용까지의 세 가지 알려진 버전과 비교한다. 모두 다르면 중단한 뒤 운영 변경분을 병합·검증한다. 보여주는 차이가 의도한 전시 링크 변경뿐인지 확인한 후에만 승인한다. 사이트와 다른 Firebase 서비스는 배포하지 않는다.
 
 ```bash
 (
@@ -43,20 +43,29 @@ Firestore 운영 규칙 배포 성공 후 새 규칙을 다시 조회해 확인�
   dir=$(mktemp -d)
   cd "$dir"
   git init -q
-  rev=739cc55ae30d9eb6a7451732edcf0af52481a46a
-  git fetch --depth=3 https://github.com/KunsGallery/UNFRAME-Main.git "$rev"
+  printf '검증된 최신 배포 커밋(40자리): '
+  read -r rev </dev/tty
+  printf '%s\n' "$rev" | grep -Eq '^[a-f0-9]{40}$'
+  git fetch --depth=1 https://github.com/KunsGallery/UNFRAME-Main.git "$rev" \
+    739cc55ae30d9eb6a7451732edcf0af52481a46a \
+    6fa9c398e920cb6400ce1bc42fe0073e66cffb22 \
+    fb962407cdde9d76cd2abb71a6982e187e218074
   git checkout -q --detach "$rev"
   test "$(git rev-parse HEAD)" = "$rev"
-  git show HEAD^:site/firestore.rules > previous.rules
-  git show HEAD^^:site/firestore.rules > older.rules
+  grep -Fq '[?]playlist=' site/firestore.rules
+  git show 739cc55ae30d9eb6a7451732edcf0af52481a46a:site/firestore.rules > u-mag.rules
+  git show 6fa9c398e920cb6400ce1bc42fe0073e66cffb22:site/firestore.rules > media.rules
+  git show fb962407cdde9d76cd2abb71a6982e187e218074:site/firestore.rules > before-media.rules
   printf 'Firebase Console의 현재 배포 규칙 전체를 복사한 다음 Enter: '
   read -r ready </dev/tty
   pbpaste > live.rules
   if [ "$(cat live.rules)" = "$(cat site/firestore.rules)" ]; then
     echo '이미 적용된 규칙입니다.'; exit 0
   fi
-  if [ "$(cat live.rules)" != "$(cat previous.rules)" ] && [ "$(cat live.rules)" != "$(cat older.rules)" ]; then
-    echo '운영 규칙이 기존 두 버전과 다릅니다. 배포를 중단합니다.'; exit 1
+  if [ "$(cat live.rules)" != "$(cat u-mag.rules)" ] && \
+     [ "$(cat live.rules)" != "$(cat media.rules)" ] && \
+     [ "$(cat live.rules)" != "$(cat before-media.rules)" ]; then
+    echo '운영 규칙이 알려진 세 버전과 다릅니다. 배포를 중단합니다.'; exit 1
   fi
   diff -u live.rules site/firestore.rules || test "$?" -eq 1
   printf '이 변경만 배포하려면 unframe-main 입력: '
@@ -68,4 +77,4 @@ Firestore 운영 규칙 배포 성공 후 새 규칙을 다시 조회해 확인�
 )
 ```
 
-3. Console에서 `validExhibitionMedia`의 `article/` 허용 여부를 확인한 뒤 같은 변경을 main에 병합해 Netlify에 배포한다. 관리 화면에서 `026`으로 검색하고 미리보기가 `https://magazine.unframe.kr/article/026`으로 연결되는지 확인한다. 기존 전시를 바꾸려는 경우에만 저장한다. 코드나 규칙 배포 자체는 전시 데이터를 수정하지 않는다.
+3. Console에서 U#의 `article/`와 UP의 `[?]playlist=` 허용 여부를 확인한다. Netlify 배포 후 관리 화면 미리보기에서 U#의 `026`과 UP의 `All I Want For Christmas Is Art`가 각각 해당 글과 플레이리스트를 여는지 확인한다. 기존 전시를 바꾸려는 경우에만 저장한다. 코드나 규칙 배포 자체는 전시 데이터를 수정하지 않는다.

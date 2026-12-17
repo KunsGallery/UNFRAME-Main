@@ -78,6 +78,30 @@ test('legacy edits omit default fields; staff can save or explicitly clear a lin
  assert.equal(mediaSaveError(error,show),error.message);
 });
 
+test('UP editorial share URLs use the exact root query and retain the existing U# link',()=>{
+ const ostUrl='https://up.unframe.kr/?playlist=JWhDJW7furOExgoMma7W';
+ const magazineUrl='https://magazine.unframe.kr/article/026';
+ const original={...show,magazineUrl};
+ const patch=readMediaFields(form({ostUrl:' '+ostUrl+' ',magazineUrl}),original);
+ const item={...original,...patch};
+ assert.deepEqual(patch,{ostUrl,magazineUrl});
+ assert.doesNotThrow(()=>validateExhibition(item));
+ assert.deepEqual(exhibitionMedia(item),{ostUrl,magazineUrl});
+ for(const html of [exhibitionView(item,{preview:true}),exhibitionView(item),currentExhibitionsView([item],[],x=>x)]){
+  assert.ok(html.includes('href="'+ostUrl+'"'));
+  assert.ok(html.includes('href="'+magazineUrl+'"'));
+ }
+ assert.deepEqual(readMediaFields(form({ostUrl:'',magazineUrl}),item),{ostUrl:'',magazineUrl});
+ for(const value of [ostUrl+'#x',ostUrl+'&playlist=other',ostUrl+'&ref=x',
+  'https://up.unframe.kr:443/?playlist=abc','https://me@up.unframe.kr/?playlist=abc',
+  'https://up.unframe.kr.example.org/?playlist=abc','https://up.unframe.kr/exhibitions/?playlist=abc',
+  ...['','%2Fab','../ab','ab%0a','A'.repeat(101)].map(key=>'https://up.unframe.kr/?playlist='+key)]){
+  assert.equal(mediaURL('ostUrl',value),'');
+  assert.throws(()=>readMediaFields(form({ostUrl:value,magazineUrl}),item),/UP 공개 플레이리스트/);
+ }
+ assert.equal(mediaURL('magazineUrl',ostUrl),'');
+});
+
 test('home and detail keep online viewing distinct from external links in both languages',()=>{
  const gallery={id:'room',settings:{published:true,title:'Room'},artworks:[]};
  const home=(item,space)=>currentExhibitionsView([item],space?[{exhibition:item,gallery:space}]:[],x=>x);

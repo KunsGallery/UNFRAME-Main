@@ -1,12 +1,13 @@
 import magazineArticles from '../netlify/edge-functions/magazine-articles.js';
+import upPlaylists from '../netlify/edge-functions/up-playlists.js';
 import {createServer} from 'node:http';
 import {readFile,stat} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 import {PUBLIC_PAGES,translateHTML} from './i18n-html.mjs';
 const root=resolve(import.meta.dirname,'..');const port=Number(process.env.PORT||4173);const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.json':'application/json','.webp':'image/webp','.png':'image/png'};
 createServer(async(req,res)=>{try{let path=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
- if(path==='/api/magazine-articles'){
-  const result=await magazineArticles(req);
+ if(path==='/api/magazine-articles'||path==='/api/up-playlists'){
+  const result=await (path==='/api/magazine-articles'?magazineArticles:upPlaylists)(req);
   res.writeHead(result.status,Object.fromEntries(result.headers));
   res.end(await result.text());
   return;

@@ -37,6 +37,8 @@ await expectStatus('new exhibition with public media links',200,request('exhibit
 const article='https://magazine.unframe.kr/article/026';
 await expectStatus('U# issue 026 with 30 photos, English, and OST',200,request('exhibitions/'+mediaId,{method:'PATCH',data:{...mediaFixture,magazineUrl:article}}));
 await expectStatus('U# issue 1000',200,write({...legal,magazineUrl:'https://magazine.unframe.kr/article/1000'}));
+const editorialPlaylist='https://up.unframe.kr/?playlist=JWhDJW7furOExgoMma7W';
+await expectStatus('UP editorial share URL with U# issue, 30 photos and English',200,request('exhibitions/'+mediaId,{method:'PATCH',data:{...mediaFixture,magazineUrl:article,ostUrl:editorialPlaylist}}));
 await expectStatus('optional media with encoded Unicode and playlist',200,write({...legal,magazineUrl:'https://magazine.unframe.kr/exhibition/%EA%B0%90-2026',ostUrl:'https://up.unframe.kr/playlist/ID_1-ab'}));
 await expectStatus('empty override',200,write({...legal,magazineUrl:'',ostUrl:''}));
 for(const auth of [null,token({email:'inactive@example.com'})])await expectStatus('only approved staff may edit media',403,request('exhibitions/'+mediaId,{method:'PATCH',data:{...mediaFixture,ostUrl:''},auth}));
@@ -45,6 +47,10 @@ const denied=[
  ...['000','26','0026','draft','../026','026/more','026?next=x','026#x','%2F026','026%00'].map(s=>['U# invalid article '+s,{...legal,magazineUrl:'https://magazine.unframe.kr/article/'+s}]),
  ['U# outside origin',{...legal,magazineUrl:'https://magazine.unframe.kr.example.org/article/026'}],
  ['U# in OST field',{...legal,ostUrl:article}],
+ ['UP editorial URL in U# field',{...legal,magazineUrl:editorialPlaylist}],
+ ...['','/','a.b','id?other=a','id&other=a','id&playlist=next','id#x','%2Fid','a'.repeat(101)].map(value=>['invalid editorial playlist '+value,{...legal,ostUrl:'https://up.unframe.kr/?playlist='+value}]),
+ ['UP editorial query on other route',{...legal,ostUrl:'https://up.unframe.kr/listen/?playlist=abc'}],
+ ['UP editorial query on other origin',{...legal,ostUrl:'https://up.unframe.kr.example.org/?playlist=abc'}],
  ['media write requires string',{...legal,magazineUrl:true}],
  ['null media field',{...legal,ostUrl:null}],
  ['other destination',{...legal,magazineUrl:'https://magazine.unframe.kr.example.org/exhibition/x'}],

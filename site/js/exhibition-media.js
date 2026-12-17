@@ -8,7 +8,7 @@ const christmas={
 const fields=Object.keys(christmas);
 const messages={
  magazineUrl:'U# 발행 글을 선택하거나 magazine.unframe.kr의 글(/article/026) 또는 글 모음(/exhibition/…) 주소를 입력해주세요.',
- ostUrl:'UP 전시 OST는 https://up.unframe.kr/exhibitions/ 또는 https://up.unframe.kr/playlist/ 주소를 입력해주세요.'
+ ostUrl:'UP 공개 플레이리스트를 선택하거나 up.unframe.kr의 공유 주소(/?playlist=…), 전시(/exhibitions/…) 또는 플레이리스트(/playlist/…) 주소를 입력해주세요.'
 };
 function defaultLink(item,field){return item.id===CHRISTMAS_ID?christmas[field]:'';}
 
@@ -18,14 +18,23 @@ export function validEdition(value){
  return typeof value==='string'&&/^(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,18})$/.test(value);
 }
 
-// Only public one-segment routes. Preserve multilingual names, drop trackers.
+const upVolume='https://up.unframe.kr/?playlist=';
+const upVolumePath=/^https:\/\/up\.unframe\.kr\/\?playlist=([A-Za-z0-9_-]{1,100})$/;
+export const validUpPlaylistID=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(value);
+export const upPlaylistID=url=>upVolumePath.exec(url)?.[1]||'';
+export const upPlaylistURL=id=>validUpPlaylistID(id)?upVolume+id:'';
+
+// Keep the exact UP editorial share route; /playlist/ points to listener lists.
+// For legacy one-segment routes, preserve multilingual names and drop trackers.
 // Match the original path before URL normalization so a pasted relative path,
 // encoded slash, credentials or a different host cannot change the destination.
 export function mediaURL(field,value){
  if(typeof value!=='string'||value.length>2000)return '';
+ const input=value.trim();
+ if(field==='ostUrl'&&upPlaylistID(input))return input;
  const allowed=field==='magazineUrl'?/^https:\/\/magazine\.unframe\.kr\/(exhibition|article)\/([^/?#]+)\/?(?:[?#].*)?$/
   :field==='ostUrl'?/^https:\/\/up\.unframe\.kr\/(exhibitions|playlist)\/([^/?#]+)\/?(?:[?#].*)?$/:null;
- const match=allowed?.exec(value.trim());
+ const match=allowed?.exec(input);
  if(!match)return '';
  const [,route,raw]=match;
  if(route==='article')return validEdition(raw)?'https://magazine.unframe.kr/article/'+raw:'';
