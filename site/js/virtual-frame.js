@@ -142,6 +142,25 @@ export function buildFrame(THREE,style,w,h,border,depth,{tray=false,material=fra
 //   hidden spacer, with a soft shadow below and to the right.
 // - acrylic: the sheet between two clear plates held off the wall by four metal pins.
 const MAT_COLOR={'paper-black':0xf7f6f2,'paper-oak':0xf1ece0,'paper-float':0xf1eee7};
+
+// A glazing reflection belongs at the frame's edge, not in the image. Leave extra clearance for
+// the distance between glass and paper so the reflection also misses the image when seen obliquely.
+export function paperGlareWindow(width,height,sheetW,sheetH,gap){
+ const clearance=Math.max(0,gap)*2.5;
+ const innerW=sheetW+2*clearance,innerH=sheetH+2*clearance;
+ return innerW<width&&innerH<height?{width,height,innerW,innerH}:null;
+}
+function frameGlare(THREE,aperture,envMap){
+ const {width,height,innerW,innerH}=aperture,edge=new THREE.Shape(),clear=new THREE.Path();
+ edge.moveTo(-width/2,-height/2);edge.lineTo(width/2,-height/2);edge.lineTo(width/2,height/2);edge.lineTo(-width/2,height/2);edge.closePath();
+ clear.moveTo(-innerW/2,-innerH/2);clear.lineTo(-innerW/2,innerH/2);clear.lineTo(innerW/2,innerH/2);clear.lineTo(innerW/2,-innerH/2);clear.closePath();
+ edge.holes.push(clear);
+ const material=glassMaterial(THREE,envMap);
+ // At grazing angles any residual reflection stays faint instead of clipping the artwork.
+ material.opacity=.08;
+ return new THREE.Mesh(new THREE.ShapeGeometry(edge),material);
+}
+
 export function buildPaperMount(THREE,mount,w,h,artMaterial){
  const group=new THREE.Group(),{paper,mat,moulding,depth}=mount,outerW=w+2*mat,outerH=h+2*mat;
  const sheet=new THREE.Mesh(new THREE.PlaneGeometry(w,h),artMaterial);
@@ -160,21 +179,22 @@ export function buildPaperMount(THREE,mount,w,h,artMaterial){
  }
  const frame=buildFrame(THREE,paper==='paper-oak'?'wood':'black',outerW,outerH,moulding,depth);
  group.add(frame);
- // The glass in the frame's rebate, just behind its front: a faint reflection of the room.
- if(environment){const glass=new THREE.Mesh(new THREE.PlaneGeometry(outerW-2*moulding+.004,outerH-2*moulding+.004),glassMaterial(THREE,environment));glass.position.z=depth-.004;glass.renderOrder=3;group.add(glass);}
+ const glassZ=depth-.004,sheetZ=paper==='paper-float'?.0102:mat>0?depth-.0115:depth-.008;
+ const aperture=environment&&paperGlareWindow(outerW-2*moulding+.004,outerH-2*moulding+.004,w,h,glassZ-sheetZ);
+ if(aperture){const glass=frameGlare(THREE,aperture,environment);glass.position.z=glassZ;glass.renderOrder=3;group.add(glass);}
  const back=new THREE.Mesh(new THREE.PlaneGeometry(outerW,outerH),board(MAT_COLOR[paper]));back.position.z=.002;group.add(back);
  if(paper==='paper-float'){
   const shadow=new THREE.Mesh(new THREE.PlaneGeometry(w+.006,h+.006),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.16,depthWrite:false}));
   shadow.position.set(.004,-.006,.0025);group.add(shadow);
   const spacer=new THREE.Mesh(new THREE.BoxGeometry(w,h,.008),board(0xfbfaf6));spacer.position.z=.006;group.add(spacer);
-  sheet.position.z=.0102;group.add(sheet);
+  sheet.position.z=sheetZ;group.add(sheet);
   return group;
  }
  if(mat>0){
   const matBoard=buildFrame(THREE,null,w,h,mat,.004,{material:board(MAT_COLOR[paper]),profile:mouldingProfile(mat,.004,{bevel:true})});
   matBoard.position.z=depth-.012;group.add(matBoard);
-  sheet.position.z=depth-.0115;
- }else sheet.position.z=depth-.008;
+ }
+ sheet.position.z=sheetZ;
  group.add(sheet);
  return group;
 }
