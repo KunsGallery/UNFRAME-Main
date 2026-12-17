@@ -28,4 +28,44 @@ Firestore 운영 규칙 배포 성공 후 새 규칙을 다시 조회해 확인�
 
 1. GitHub main → Netlify 사이트 배포만으로 홈·상세에 연결을 표시한다. 2026 연말 단체전(`7a93615e-98e5-4194-87ca-7ee5dab6126d`)에만 기존 전시 기록과 OST를 기본으로 보여주며, 운영 문서는 변경하지 않는다.
 2. 관리자에서 새 링크를 저장하기 전, 실운영 규칙과 `site/firestore.rules`의 차이를 검토하고 에뮬레이터 검증 후 `unframe-main`의 Firestore 규칙을 별도로 배포한다. Netlify 배포에 이 단계는 포함되지 않는다.
-3. 선택 필드 `magazineUrl`(U# 글 모음), `ostUrl`(UP 전시 또는 플레이리스트)은 미입력 시 기존 문서에 추가되지 않는다. 기본 링크를 지우고 저장하면 빈 문자열로 남아 해당 버튼만 숨긴다.
+3. 선택 필드 `magazineUrl`(U# 발행 글 또는 글 모음), `ostUrl`(UP 전시 또는 플레이리스트)은 미입력 시 기존 문서에 추가되지 않는다. 기본 링크를 지우고 저장하면 빈 문자열로 남아 해당 버튼만 숨긴다.
+
+## U# 발행 글 선택: 운영 적용 순서
+
+**규칙 먼저, 사이트 나중.** 기존 규칙은 `/article/026` 저장을 허용하지 않는다. 관리자에서 **전시 기록과 음악 → U# 발행 글 선택**을 열면 `/api/magazine-articles`가 U# 공개 목록의 호수와 제목만 가져온다. 검색·선택만으로는 전시가 변경되지 않는다. 주소 확인 후 **저장하기**를 누른다. 목록을 불러오지 못할 때도 주소를 직접 입력할 수 있다.
+
+1. 프로젝트 담당자가 Mac 터미널에서 아래 블록을 실행한다. [Firebase Console의 현재 배포 규칙](https://console.firebase.google.com/project/unframe-main/firestore/databases/-default-/security/rules) 전체를 **안내가 뜬 뒤** 복사한다. 수정 중인 초안이 아닌 `unframe-main / (default)`의 최신 배포본이어야 한다. 규칙 전체를 덮어쓰므로 작업 중 다른 배포를 중단한다.
+2. 이전 U#/UP 변경이 적용된 버전과 그 직전 버전 모두 비교한다. 둘 다 다르면 중단한 뒤 운영 변경분을 병합·검증한다. 보여주는 차이가 의도한 전시 링크 변경뿐인지 확인한 후에만 승인한다. 이 명령은 사이트와 다른 Firebase 서비스는 배포하지 않는다.
+
+```bash
+(
+  set -eu
+  dir=$(mktemp -d)
+  cd "$dir"
+  git init -q
+  rev=739cc55ae30d9eb6a7451732edcf0af52481a46a
+  git fetch --depth=3 https://github.com/KunsGallery/UNFRAME-Main.git "$rev"
+  git checkout -q --detach "$rev"
+  test "$(git rev-parse HEAD)" = "$rev"
+  git show HEAD^:site/firestore.rules > previous.rules
+  git show HEAD^^:site/firestore.rules > older.rules
+  printf 'Firebase Console의 현재 배포 규칙 전체를 복사한 다음 Enter: '
+  read -r ready </dev/tty
+  pbpaste > live.rules
+  if [ "$(cat live.rules)" = "$(cat site/firestore.rules)" ]; then
+    echo '이미 적용된 규칙입니다.'; exit 0
+  fi
+  if [ "$(cat live.rules)" != "$(cat previous.rules)" ] && [ "$(cat live.rules)" != "$(cat older.rules)" ]; then
+    echo '운영 규칙이 기존 두 버전과 다릅니다. 배포를 중단합니다.'; exit 1
+  fi
+  diff -u live.rules site/firestore.rules || test "$?" -eq 1
+  printf '이 변경만 배포하려면 unframe-main 입력: '
+  read -r target </dev/tty
+  test "$target" = unframe-main
+  cd site
+  npx --yes firebase-tools@14.27.0 login
+  npx --yes firebase-tools@14.27.0 deploy --only firestore:rules --project unframe-main
+)
+```
+
+3. Console에서 `validExhibitionMedia`의 `article/` 허용 여부를 확인한 뒤 같은 변경을 main에 병합해 Netlify에 배포한다. 관리 화면에서 `026`으로 검색하고 미리보기가 `https://magazine.unframe.kr/article/026`으로 연결되는지 확인한다. 기존 전시를 바꾸려는 경우에만 저장한다. 코드나 규칙 배포 자체는 전시 데이터를 수정하지 않는다.
